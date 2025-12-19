@@ -213,7 +213,7 @@ def split_dict(single_data):
 
 def split_dict_pib(single_data):
     print(single_data, "single data", type(single_data))
-    trans_keys = ["heading","story"]
+    trans_keys = ["heading","sub_headlines","story",]
     trans_keys_dict = {}
     json_data = single_data
     for key,value in  json_data.items():
@@ -300,24 +300,48 @@ from docx.shared import Pt
 from htmldocx import HtmlToDocx
 import tempfile, os
 
-def generate_pib_docx(heading: str, story: str, base_filename: str, language=None):
+def generate_pib_docx(heading: str, story: str, base_filename: str, language=None, sub_headlines=[]):
     doc = Document()
     RTL_LANGS = ["ar", "ur", "fa", "he"]
     rtl_mode = language in RTL_LANGS
+
+    html_parser = HtmlToDocx()
 
     if rtl_mode:
         rtl_style = doc.styles.add_style("RTL_Style", WD_STYLE_TYPE.CHARACTER)
         rtl_style.font.rtl = True
     
+    # if heading:
+    #     h = doc.add_heading(heading.strip(), level=2)
+    #     h.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    #     doc.add_paragraph("")  # spacing
+
     if heading:
-        h = doc.add_heading(heading.strip(), level=2)
-        h.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        heading_html = f"<h2>{heading.strip()}</h2>"
+        html_parser.add_html_to_document(heading_html, doc)
+
+        # center last paragraph (the heading)
+        last_para = doc.paragraphs[-1]
+        last_para.alignment = WD_ALIGN_PARAGRAPH.CENTER
+
         doc.add_paragraph("")  # spacing
+        
+    if sub_headlines:
+        for count, sub_headline in enumerate(sub_headlines):
+            heading_html = f"<h2>{sub_headline[f'{count}'].strip()}</h2>"
+            html_parser.add_html_to_document(heading_html, doc)
+
+            # center last paragraph (the heading)
+            last_para = doc.paragraphs[-1]
+            last_para.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    
+    doc.add_paragraph("")
+    
 
     story = story.strip()
     has_html = any(tag in story.lower() for tag in ["<p", "<b", "<i", "<u", "<strong", "<em"])
 
-    html_parser = HtmlToDocx()
+    
 
     if has_html:
         html_parser.add_html_to_document(story, doc)

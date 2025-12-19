@@ -1,3 +1,4 @@
+from bs4 import BeautifulSoup
 from .serializers import (DocumentSerializer, DocumentSerializerV3,
                           TranslationStatusSerializer, CommentSerializer,
                           TM_FetchSerializer, VerbSerializer,SegmentPageSizeSerializer)
@@ -54,9 +55,9 @@ from ai_auth.tasks import write_segments_to_db
 from ai_auth.utils import get_plan_name
 from ai_staff.models import SpellcheckerLanguages
 from ai_workspace.api_views import UpdateTaskCreditStatus
-from ai_workspace.models import File
+from ai_workspace.models import File, TaskPibDetails
 from ai_workspace.models import Project
-from ai_workspace.enums import BatchStatus
+from ai_workspace.enums import BatchStatus, PibStoryCreationType, PibTranslateStatusChoices
 from ai_workspace.models import Task, TaskAssign,TrackSegmentsBatchStatus
 from ai_workspace.serializers import TaskSerializer, TaskAssignSerializer
 from ai_workspace.serializers import TaskTranscriptDetailSerializer
@@ -570,6 +571,8 @@ class SegmentsView(views.APIView, PageNumberPagination):
         segments = document.segments_for_find_and_replace
         merge_segments = MergeSegment.objects.filter(text_unit__document=document_id)
         split_segments = SplitSegment.objects.filter(text_unit__document=document_id)
+        total_count = segments.filter(Q(target="") | Q(target=None)).count() + merge_segments.filter(Q(target="") | Q(target=None)).count() + split_segments.filter(Q(target="") | Q(target=None)).count()
+        
         final_segments = list(chain(segments, merge_segments, split_segments))
         sorted_final_segments = sorted(final_segments, key=lambda pu:pu.id if ((type(pu) is Segment) or (type(pu) is MergeSegment)) else pu.segment_id)
         page_len = self.paginate_queryset(range(1, len(final_segments) + 1), request)
@@ -582,6 +585,13 @@ class SegmentsView(views.APIView, PageNumberPagination):
 
         [i.update({"segment_count": j}) for i, j in zip(segments_ser.data, page_len)]
         res = self.get_paginated_response(segments_ser.data)
+        
+        if task.proj_obj.pib_stories.all() and task.proj_obj.pib_stories.all().first().story_creation_type == PibStoryCreationType.FILE_UPLOAD:
+            if total_count == 0:
+                TaskPibDetails.objects.filter(task=task).update(status=PibTranslateStatusChoices.completed)
+            else:
+                TaskPibDetails.objects.filter(task=task).update(status=PibTranslateStatusChoices.in_progress)
+            
         return res
 
         # if (page_segments) and (task.job.project.get_mt_by_page == True) and (task.job.project.mt_enable == True) and (task.job.project.adaptive_file_translate == False):
@@ -2030,13 +2040,26 @@ class SegmentSizeView(viewsets.ViewSet): #User setting custom number of segments
     This view is to save and get number of segments per page for the user
     '''
     permission_classes = [IsAuthenticated]
-    def list(self,request):
+    def list(self, request):
         try:
-            queryset = SegmentPageSize.objects.get(ai_user_id = request.user.id)
-            serializer = SegmentPageSizeSerializer(queryset)
+            task_id = request.query_params.get('task_id')
+            queryset = SegmentPageSize.objects.get(ai_user_id=request.user.id)
+
+            context = {'request': request}
+
+            if task_id:
+                task = get_object_or_404(Task, id=task_id)
+                project_type = task.proj_obj.project_type.id
+
+                if project_type == 8:
+                    context['project_type'] = 8
+
+            serializer = SegmentPageSizeSerializer(queryset, context=context)
             return Response(serializer.data)
-        except:
-            return Response({'page_size':None})
+
+        except SegmentPageSize.DoesNotExist:
+            return Response({'page_size': None})
+
 
     def create(self,request):
         obj = SegmentPageSize.objects.filter(ai_user_id = request.user.id)
@@ -2776,6 +2799,10 @@ def download_mt_file(request):
     else:
         return Response({'msg':'Pending','task':task.id},status=400)
 
+def html_to_text(html: str) -> str:
+    soup = BeautifulSoup(html, "html.parser")
+    return soup.get_text(separator=" ", strip=True)
+
 
 def json_bilingual(src_json,tar_json,split_dict,document_to_file,language_pair):
     '''
@@ -2801,6 +2828,9 @@ def json_bilingual(src_json,tar_json,split_dict,document_to_file,language_pair):
     ordered_keys = []
     if "heading" in source_data:
         ordered_keys.append("heading")
+    
+    if "sub_headlines" in source_data:
+        ordered_keys.append("sub_headlines")
 
     if "story" in source_data:
         ordered_keys.append("story")
@@ -2808,11 +2838,15 @@ def json_bilingual(src_json,tar_json,split_dict,document_to_file,language_pair):
     for k in source_data.keys():
         if k not in ordered_keys:
             ordered_keys.append(k)
-
-    flattened_data = {
-        key: [source_data[key], target_data[key]]
-        for key in ordered_keys
-    }
+    
+    flattened_data = {}
+    for key in ordered_keys:
+        if key == "sub_headlines":
+            for src_item, tgt_item in zip(source_data[key], target_data[key]):
+                for k in src_item.keys():
+                    flattened_data[k] = [src_item[k],html_to_text(tgt_item[k])]
+        else:    
+            flattened_data[key] = [source_data[key], html_to_text(target_data[key])]
 
     flattened_data = pd.DataFrame(flattened_data).transpose()
     flattened_data.columns = language_pair
@@ -2908,6 +2942,7 @@ def download_pib(request):
         data = obj.pib_task.last().target_json if output_type == 'ORIGINAL' else obj.pib_task.first().tasknewspibdetail.first().mt_raw_json
         heading = data.get("heading", "")
         story = data.get("story", "")
+        sub_headlines = data.get("sub_headlines", [])
         
         source_json = obj.pib_task.last().source_json
         file_cont = source_json.get('heading')
@@ -2920,7 +2955,8 @@ def download_pib(request):
             heading=heading,
             story=story,
             base_filename=filename,
-            language = target_language_code
+            language = target_language_code,
+            sub_headlines=sub_headlines
         )
 
         # return the file

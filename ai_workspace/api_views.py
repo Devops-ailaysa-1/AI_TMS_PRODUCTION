@@ -9,7 +9,7 @@ import zipfile,itertools
 from datetime import datetime
 from glob import glob
 from urllib.parse import urlparse
-from ai_auth.tasks import count_update,weighted_count_update
+from ai_auth.tasks import count_update, mt_raw_update, pib_mt_raw_update,weighted_count_update
 import django_filters
 import docx2txt
 import nltk
@@ -65,7 +65,7 @@ from ai_workspace.utils import create_assignment_id
 from ai_workspace_okapi.models import Document, Segment, TextUnit
 from ai_workspace_okapi.utils import download_file, text_to_speech, text_to_speech_long, get_res_path
 from ai_workspace_okapi.utils import get_translation, file_translate
-from .models import AiRoleandStep, Project, Job, File, ProjectContentType, ProjectSubjectField, TempProject, TmxFile, ReferenceFiles, \
+from .models import AiRoleandStep, PIBStory, Project, Job, File, ProjectContentType, ProjectSubjectField, TempProject, TmxFile, ReferenceFiles, \
     Templangpair, TempFiles, TemplateTermsModel, TaskDetails, \
     TaskAssignInfo, TaskTranscriptDetails, TaskAssign, Workflows, Steps, WorkflowSteps, TaskAssignHistory, \
     ExpressProjectDetail, TaskPibDetails, TaskNewsPIBMT
@@ -109,12 +109,14 @@ import spacy, time
 from django_celery_results.models import TaskResult
 from os.path import exists
 from ai_workspace_okapi.utils import get_credit_count
-from ai_workspace.enums import AdaptiveFileTranslateStatus, BatchStatus, PibTranslateStatusChoices
+from ai_workspace.enums import AdaptiveFileTranslateStatus, BatchStatus, PibTranslateStatusChoices, PibStoryCreationType
 from django.core.cache import cache
 import uuid
 from ai_auth.tasks import write_doc_json_file,record_api_usage, create_doc_and_write_seg_to_db, task_create_and_update_pib_news_detail
 from ai_workspace.filters import ProjectTypeSearchFilter
 from rest_framework.decorators import action
+from ai_workspace.llm_client import gemini_mp3
+
 
 nlp = spacy.load("en_core_web_sm")
 
@@ -781,7 +783,8 @@ class QuickProjectSetupView(viewsets.ModelViewSet):
                         #  context={'request': request,'user_1':user_1})     
         # else:
         ## the above code is commanded for standard project for din
-        serializer = ProjectQuickSetupSerializer(pagin_tc, many=True,context={'request': request,'user_1':user_1})
+        pib_stories_instances = PIBStory.objects.filter(project__in=queryset.values_list("id", flat=True))
+        serializer = ProjectQuickSetupSerializer(pagin_tc, many=True,context={'request': request,'user_1':user_1, "pib_stories_instances":pib_stories_instances})
         response = self.get_paginated_response(serializer.data)
         return  response
 
@@ -2504,30 +2507,39 @@ def transcribe_long_file(speech_file,source_code,filename,obj,length,user,hertz)
 
     gcs_uri = os.getenv("BUCKET_URL") + filename
     transcript = ''
-    sample_hertz = hertz if hertz >= 48000 else 8000
-    client = speech.SpeechClient()
-    audio = speech.RecognitionAudio(uri=gcs_uri)
+    if not ai_user.is_pib:
+        print("not in PIB")
+        sample_hertz = hertz if hertz >= 48000 else 8000
+        client = speech.SpeechClient()
+        audio = speech.RecognitionAudio(uri=gcs_uri)
 
-    config =  speech.RecognitionConfig(encoding=speech.RecognitionConfig.AudioEncoding.MP3,sample_rate_hertz=sample_hertz,language_code=source_code, enable_automatic_punctuation=True,)
+        config =  speech.RecognitionConfig(encoding=speech.RecognitionConfig.AudioEncoding.MP3,sample_rate_hertz=sample_hertz,language_code=source_code, enable_automatic_punctuation=True,)
 
 
-    # Detects speech in the audio file and call the API
-    operation = client.long_running_recognize(config=config, audio=audio)
-    response = operation.result(timeout=10000)
-    for result in response.results:
-        #concatenate the results
-        transcript += result.alternatives[0].transcript
-    
-    # Take the file_length from response
-    file_length = int(response.total_billed_time.seconds)
+        # Detects speech in the audio file and call the API
+        operation = client.long_running_recognize(config=config, audio=audio)
+        response = operation.result(timeout=10000)
+        for result in response.results:
+            #concatenate the results
+            transcript += result.alternatives[0].transcript
+        
+        # Take the file_length from response
+        file_length = int(response.total_billed_time.seconds)
+        #Record API Usage
+        record_api_usage.apply_async(("GCP","Transcription",ai_user.uid,ai_user.email,file_length), queue='low-priority')
 
-    #Delete long audio file in bucket
+
+        #Delete long audio file in bucket
+    else:
+        print("processing in PIB")
+        transcript = gemini_mp3(speech_file=speech_file)
+
+
     delete_blob(bucket_name, destination_blob_name)
 
-    #Record API Usage
-    record_api_usage.apply_async(("GCP","Transcription",ai_user.uid,ai_user.email,file_length), queue='low-priority')
-
+    
     #Save the transcripted_data in TaskTranscriptDetail model using TaskTranscriptDetailSerializer and return serializer.data
+    
     ser = TaskTranscriptDetailSerializer(data={"transcripted_text":transcript,"task":obj.id,"audio_file_length":length,"user":user.id})
     if ser.is_valid():
         ser.save()
@@ -3204,6 +3216,9 @@ class ExpressProjectSetupView(viewsets.ModelViewSet):
 
 
 def get_consumable_credits_for_text(source,target_lang,source_lang):
+    print("source",source)
+    print("target_lang",target_lang)
+    print(source_lang)
     '''
     This is to calculate the credits for text by calling API in spring_boot which intern returns word_count.
     '''
@@ -3213,8 +3228,13 @@ def get_consumable_credits_for_text(source,target_lang,source_lang):
                  "processor_name" : "plain-text-processor",
                  "extension":".txt"
                  }
+    
     res = requests.post(url=f"http://{spring_host}:8080/segment/word_count", \
         data={"segmentWordCountdata":json.dumps(seg_data)})#,timeout=3)
+    print("spring_host", spring_host)
+    print(res.json())
+    print("seg_data",seg_data)
+
 
     if res.status_code == 200:
         return res.json()
@@ -4729,10 +4749,15 @@ class NewsProjectSetupView(viewsets.ModelViewSet):
     def create_pib_news_detail(pr):
         mt_engine = AilaysaSupportedMtpeEngines.objects.get(name='PIB_Translator')
         tasks = pr.get_tasks
+        creation_type = pr.pib_stories.first().story_creation_type
         for task in tasks:
-            file_path = task.file.file.path
-            with open(file_path, 'r') as fp:
-                json_data = json.load(fp)
+            if creation_type == PibStoryCreationType.FILE_UPLOAD:
+                json_data = None
+            else:
+                file_path = task.file.file.path
+                with open(file_path, 'r') as fp:
+                    json_data = json.load(fp)
+            
             obj,created = TaskPibDetails.objects.get_or_create(task=task, pib_story=pr.pib_stories.first(), defaults = {'source_json':json_data})
             if created:
                 TaskNewsPIBMT.objects.create(task_pib_detail=obj,mt_engine=mt_engine)
@@ -4950,28 +4975,43 @@ class PIBStoriesViewSet(viewsets.ModelViewSet):
             return False
 
     @staticmethod
-    def get_pib_json_file(heading, body):
+    def get_pib_json_file(heading, body, sub_headlines):
         file_data = {
             "heading": heading,
             "story": body,
+            "sub_headlines":sub_headlines
         }
+        print("file_data")
+        print(file_data)
         name = f"{uuid.uuid4()}.json"
-
+        print(file_data)
         json_content = json.dumps(file_data, ensure_ascii=False, indent=2)
         im_file = DJFile(ContentFile(json_content), name=name)
 
         return im_file
     
     @staticmethod
-    def create_pib_news_detail(pr, pib):
+    def create_pib_news_detail(pr, pib, creation_type):
         tasks = pr.get_tasks
         mt_engine = AilaysaSupportedMtpeEngines.objects.get(name='PIB_Translator')
+            
         for task in tasks:
-            file_path = task.file.file.path
-            with open(file_path, 'r') as fp:
-                json_data = json.load(fp)
+            if creation_type == PibStoryCreationType.FILE_UPLOAD:
+                json_data = None
+            else:
+                file_path = task.file.file.path
+                with open(file_path, 'r') as fp:
+                    json_data = json.load(fp)
 
-            instance_pib_details = TaskPibDetails.objects.create(task=task,source_json=json_data, pib_story=pib, status=PibTranslateStatusChoices.yet_to_start)
+            status = PibTranslateStatusChoices.in_progress if pr.pre_translate else PibTranslateStatusChoices.yet_to_start
+            instance_pib_details = TaskPibDetails.objects.create(task=task,source_json=json_data, pib_story=pib, status=status)
+            if instance_pib_details.pib_story.story_creation_type == PibStoryCreationType.FILE_UPLOAD and pr.pre_translate:
+                # need to add document get DocumentViewByTask api end point here.
+                DocumentViewByTask.create_document_for_task_if_not_exists(task)
+                do_translate = pib_mt_raw_update.apply_async((str(task.id),))
+                instance_pib_details.celery_task_id = do_translate.id
+                instance_pib_details.save()
+            
             TaskNewsPIBMT.objects.create(task_pib_detail=instance_pib_details,mt_engine=mt_engine)
 
 
@@ -4995,13 +5035,14 @@ class PIBStoriesViewSet(viewsets.ModelViewSet):
             instance_pib_details.save()
             logger.info(f'Successfully sent the task to celery: project-task-id : {task.id} and celery-task-id : {do_translate.id}')
         except Exception as e:
-            print(e)
             return Response({"error": str(e)}, status=500)
 
         return Response({
             "detail": "Translation started",
             "task_uid": instance_pib_details.uid
         }, status=200)
+
+
         
     def create(self, request):
         from ai_workspace.models import ProjectFilesCreateType
@@ -5014,49 +5055,51 @@ class PIBStoriesViewSet(viewsets.ModelViewSet):
         tar_langs = request.data.getlist("target_languages")
 
         if not src_lang or not tar_langs:
-            return Response({"error": "Source and target languages required"}, status=400)
+            return Response({"error": "Source and Target languages required"}, status=400)
 
         user = request.user
         user_1 = user.team.owner if (user.team and (user in user.team.get_project_manager)) else user
-
-        # Create PIB Story
-        # files = request.FILES.getlist('files')
-        # if files:
-        #     pib_serializer = PIBStorySerializer(data=request.data,  context={"for_file": True})
-        # else:
         pib_serializer = PIBStorySerializer(data=request.data)
-
         pib_serializer.is_valid(raise_exception=True)
         pib = pib_serializer.save(created_by=request.user)
+ 
+        story_creation_type = request.data.get("story_creation_type", None)
+        mt_engine = AilaysaSupportedMtpeEngines.objects.get(name="PIB_Translator")
+        if story_creation_type and story_creation_type == PibStoryCreationType.FILE_UPLOAD:
+            files = request.FILES.getlist('files')
+            if not files:
+                return Response({"error": "files field is required"}, status=400)
 
-        # PIB Data (already validated)
-        pib_data = PIBStorySerializer(pib).data
-        heading = pib_data["headline"]
-        body = pib_data["body"]
-        body = text_to_html(body)
-        
-        # Create JSON file for this PIB Story
-        pib_json_file = self.get_pib_json_file(heading, body)
-        files = [pib_json_file]   # add more if needed
+        else:
+            pib_data = PIBStorySerializer(pib).data
+            heading = pib_data["headline"]
+            body = pib_data["body"]
+            sub_headlines = pib_data['sub_headlines']
+            body = text_to_html(body)
+            
+            # Create JSON file for this PIB Story
+            # pib_json_file = self.get_pib_json_file(heading, body)
+            pib_json_file = self.get_pib_json_file(heading, body, sub_headlines)
+            files = [pib_json_file]
+ 
 
-        # Create the project
         serializer = ProjectQuickSetupSerializer(
             data={
                 **request.data,
                 "files": files,
                 "project_type": ["8"],
+                "mt_engine":str(mt_engine.id)
             },
             context={"request": request, "user_1": user_1}
         )
-
         serializer.is_valid(raise_exception=True)
         serializer.save()
 
         pr = Project.objects.get(id=serializer.data.get("id"))
         pib.project = pr
         pib.save()
-        self.create_pib_news_detail(pr, pib)
-        # Create task-pib details
+        self.create_pib_news_detail(pr, pib, story_creation_type)
+       
         # Update file-create type
         ProjectFilesCreateType.objects.filter(project=pr).update(
             file_create_type=ProjectFilesCreateType.FileType.from_stories
@@ -5347,7 +5390,7 @@ def get_task_count_report(request):
     
 import io
 import pandas as pd
-from ai_workspace_okapi.api_views import DocumentToFile
+from ai_workspace_okapi.api_views import DocumentToFile, DocumentViewByTask
 
 # Use pandas to write the data from db to excel
 def download_editors_report(res, from_date, to_date):

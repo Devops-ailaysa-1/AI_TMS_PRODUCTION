@@ -1,12 +1,17 @@
 import json
 import backoff
 from google.genai import types
+from google.genai.types import  Part
+from google import genai
 from django.conf import settings
 import logging
 import requests
 import os
+from google.oauth2 import service_account
 logger = logging.getLogger('django')
 from ai_workspace import exceptions
+from ai_workspace.schema import pib_trans_result_schema,pib_transcription_result
+
 
 GOOGLE_GEMINI_API =  settings.GOOGLE_GEMINI_API
 GOOGLE_GEMINI_MODEL = settings.GOOGLE_GEMINI_MODEL
@@ -16,6 +21,14 @@ OPENAI_MODEL_NAME_ADAPT = settings.OPENAI_MODEL_NAME_ADAPT
 OPENAI_API_KEY = settings.OPENAI_API_KEY
 ALTERNATE_GEMINI_MODEL = settings.ALTERNATE_GEMINI_MODEL
 ADAPTIVE_STYLE_LLM_MODEL =  settings.ALTERNATE_GEMINI_MODEL
+
+AI_RESEARCH_VERTEX_AI_MODEL_LINK = settings.AI_RESEARCH_VERTEX_AI_MODEL_LINK
+AI_RESEARCH_VERTEX_AI_LOCATION = settings.AI_RESEARCH_VERTEX_AI_LOCATION
+AI_RESEARCH_VERTEX_AI_JSON_PATH =  settings.AI_RESEARCH_VERTEX_AI_JSON_PATH
+AI_RESEARCH_VERTEX_AI = settings.AI_RESEARCH_VERTEX_AI
+
+
+
 NEBIUS_API_KEY = os.getenv('NEBIUS_API_KEY')
 NEBIUS_API_URL = os.getenv('NEBIUS_API_URL')
 PIB_NEBIUS_API_KEY = os.getenv('PIB_NEBIUS_API_KEY')
@@ -26,10 +39,11 @@ def is_numbers_or_punctuation(text: str) -> bool:
     text = text.strip()
     if not text:
         return False
-    
     allowed = set(string.digits + string.punctuation+".")
-    
     return all(c in allowed for c in text)
+
+
+#credentials_nebius = service_account.Credentials.from_service_account_file(AI_RESEARCH_VERTEX_AI_JSON_PATH, scopes=["https://www.googleapis.com/auth/cloud-platform"])
 
 safety_settings=[
             types.SafetySetting(
@@ -68,7 +82,7 @@ class LLMClient:
                 self.client = openai
 
             elif self.provider == "gemini":
-                from google import genai
+                
 
                 client = genai.Client(api_key=GOOGLE_GEMINI_API)
                 self.client = client
@@ -140,8 +154,39 @@ class LLMClient:
                 output_stream = output_stream + " "
         output_stream = output_stream.strip()
         return output_stream ,usage
+    
+    # @backoff.on_exception(backoff.expo,Exception,max_tries=3,jitter=backoff.full_jitter)
+    # def _handle_vertex_ai_pib(self, messages, system_instruction):
+ 
+        
 
-    @backoff.on_exception(backoff.expo, Exception, max_tries=3, jitter=backoff.full_jitter)
+    #     client = genai.Client(project=AI_RESEARCH_VERTEX_AI,vertexai=True,location=AI_RESEARCH_VERTEX_AI_LOCATION,credentials=credentials_nebius,)
+
+    #     config = types.GenerateContentConfig(temperature=1,top_p=0.95,system_instruction=system_instruction,response_mime_type="application/json",
+    #         response_schema=pib_trans_result_schema,thinking_config=types.ThinkingConfig(thinking_budget=200))
+
+    #     full_text_parts = []
+
+    #     for chunk in client.models.generate_content_stream(model=AI_RESEARCH_VERTEX_AI_MODEL_LINK,contents=messages,config=config,):
+    #         if chunk.text:
+    #             full_text_parts.append(chunk.text)
+
+    #     full_text = "".join(full_text_parts).strip()
+
+    #     if not full_text:
+    #         return "", 0
+        
+    #     try:
+    #         parsed = json.loads(full_text)
+    #         return parsed.get("translated_result", full_text), 0
+    #     except json.JSONDecodeError:
+    #         return full_text, 0
+
+
+
+
+
+    @backoff.on_exception(backoff.expo, Exception, max_tries=5, jitter=backoff.full_jitter)
     def _handle_nebius(self, messages, system_instruction, max_tokens=60000):
         """
         Handle Nebius API requests using the gemma model 27b with fast model
@@ -158,7 +203,7 @@ class LLMClient:
         data = {
             "model": self.model,  # Use the model specified in the constructor
             "messages": [
-                {"role": "system", "content": system_instruction},
+                {"role": "system", "content": system_instruction +"do not miss any do not add any extra information other than what is asked only give the resultant translated sentence or paragraph or word do not give any acknowledgement."},
                 {
                     "role": "user",
                     "content": [
@@ -201,14 +246,12 @@ class LLMClient:
         stream_output = ""
  
         for chunk in client.models.generate_content_stream(model = model_name,  contents = contents, config = generate_content_config ):
-            
-
+    
             # logger.info(f"Chunk received: {chunk}")    
             if chunk.text==None:
                 raise  exceptions.EmptyChunkFoundException("Empty chunk found in stream output")
               
             stream_output+=chunk.text
-
 
         return stream_output
     
@@ -221,8 +264,6 @@ class LLMClient:
                     contents=contents,
                     config=generate_content_config,
                 )
-        # logger.info(f"------------------------------------------------------------------------------")
-        # logger.info(f"output response: {response}")
 
         if not response.candidates or not response.candidates[0].content or not response.candidates[0].content.parts:
             logger.error(f"No content parts found in response candidates, input text is :{contents}")
@@ -245,7 +286,7 @@ class LLMClient:
  
         if messages and system_instruction:
 
-            from google import genai
+ 
             client = genai.Client(api_key = GOOGLE_GEMINI_API)
 
             contents = [
@@ -284,3 +325,116 @@ class LLMClient:
             return output_text , total_tokens
         else:
             return None
+
+
+
+
+def nebius_chat_validation( system_prompt , message):
+    try:
+ 
+        payload = {
+            "model": "openai/gpt-oss-120b",
+            "messages": [
+                {
+                    "role": "system",
+                    "content": system_prompt,
+                },
+                {
+                    "role": "user",
+                    "content": (
+                        [{"type": "text", "text": message}]
+                        if isinstance(message, str)
+                        else message
+                    ),
+                },
+            ],
+            "max_tokens": 19188,
+            "response_format": {
+                "type": "json_schema",
+                "json_schema": {
+                    "name": "valid_translation_schema",
+                    "strict": True,
+                    "schema": {
+                        "type": "object",
+                        "properties": {
+                            "valid_translation_result": {
+                                "type": "string",
+                                "description": "The final validated translation output.",
+                            }
+                        },
+                        "required": ["valid_translation_result"],
+                        "additionalProperties": False,
+                    },
+                },
+            },
+        }
+
+        headers = {
+            "Content-Type": "application/json",
+            "Accept": "*/*",
+            "Authorization": f"Bearer {NEBIUS_API_KEY}",
+        }
+
+        response = requests.post(NEBIUS_API_URL, json=payload, headers=headers)
+        response.raise_for_status()
+        valid_translation_result = json.loads(response.json()['choices'][0]['message']['content'])['valid_translation_result']
+        print("Validated Translation Result:", valid_translation_result)
+
+        return  valid_translation_result
+    except Exception as e:
+        logger.error(f"Error in nebius_chat_validation: {e}")
+        return message
+
+
+ 
+
+
+######################
+
+
+def gemini_mp3(speech_file):
+    with open(speech_file, 'rb') as fd:
+        content = fd.read()
+    client = genai.Client(api_key = GOOGLE_GEMINI_API)
+    
+    generate_content_config = types.GenerateContentConfig( thinking_config=types.ThinkingConfig(thinking_budget=256),
+                                                          response_mime_type="application/json",
+                                                          response_schema=pib_transcription_result)
+
+    prompt = """
+    Process the audio file and generate a detailed transcription.
+    subtitle structure 
+    Example
+    1
+    00:00:02,000 --> 00:00:05,000
+    Good morning everyone
+    """
+    full_text = ""
+    for chunk in client.models.generate_content_stream(
+        config = generate_content_config,
+        model="gemini-2.5-flash",
+        contents=[
+            prompt,
+            Part.from_bytes(
+                data=content,
+                mime_type="audio/mp3",
+            ),
+        ],
+    ):
+        if chunk.text:
+            full_text+=chunk.text 
+
+    html_parts = []
+
+    for i in json.loads(full_text)["result"]:
+        html_parts.append(
+            f"<p>{i['timestamp']}<br>{i['transcription_result']}</p>"
+        )
+
+    all_subtitle = "".join(html_parts)
+    
+    return all_subtitle
+
+
+
+
