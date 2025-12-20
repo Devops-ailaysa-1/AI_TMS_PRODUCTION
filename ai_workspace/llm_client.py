@@ -534,9 +534,9 @@ def gemini_text_to_speech(text_path,language,voice_gender):
     voice_name = "Achernar" if voice_gender== "FEMALE" else "Achird"
     
     voice_prompt = AdaptiveSystemPrompt.objects.get(task_name="text_to_speech").prompt.format(language_name=language)
-    print(voice_prompt)
-    print("-------")
-    print(voice_gender)
+    # print(voice_prompt)
+    # print("-------")
+    # print(voice_gender)
     model = "gemini-2.5-flash-preview-tts"
 
     contents = [ types.Content(role="user",parts=[types.Part.from_text(text=text)])]
