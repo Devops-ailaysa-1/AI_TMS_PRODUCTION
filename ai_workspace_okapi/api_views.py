@@ -8,7 +8,7 @@ import json, logging,os,re,urllib.parse,xlsxwriter
 from json import JSONDecodeError
 from django.urls import reverse
 import requests
-from ai_auth.tasks import google_long_text_file_process_cel,pre_translate_update,mt_raw_update
+from ai_auth.tasks import google_long_text_file_process_cel,pre_translate_update,mt_raw_update,pib_mt_raw_update
 from ai_auth.tasks import record_api_usage
 from django.contrib.auth import settings
 from django.http import HttpResponse, JsonResponse
@@ -564,6 +564,7 @@ class SegmentsView(views.APIView, PageNumberPagination):
 
 
     def get(self, request, document_id):
+        
 
         document = self.get_object(document_id=document_id)
         task = Task.objects.get(document=document)
@@ -572,7 +573,7 @@ class SegmentsView(views.APIView, PageNumberPagination):
         merge_segments = MergeSegment.objects.filter(text_unit__document=document_id)
         split_segments = SplitSegment.objects.filter(text_unit__document=document_id)
         total_count = segments.filter(Q(target="") | Q(target=None)).count() + merge_segments.filter(Q(target="") | Q(target=None)).count() + split_segments.filter(Q(target="") | Q(target=None)).count()
-        
+        print("Total count of empty segments:", total_count)
         final_segments = list(chain(segments, merge_segments, split_segments))
         sorted_final_segments = sorted(final_segments, key=lambda pu:pu.id if ((type(pu) is Segment) or (type(pu) is MergeSegment)) else pu.segment_id)
         page_len = self.paginate_queryset(range(1, len(final_segments) + 1), request)
