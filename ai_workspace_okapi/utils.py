@@ -340,12 +340,12 @@ def standard_project_create_and_update_pib_news_details_2(source_string,task):
                 f"Do not ask for clarification even if the input is short."
             )
     if len(source_string.split()) <= 3:
-        res_sen, _ = llm._handle_nebius( messages = source_string, system_instruction = short_instruction )
+        res_sen, _ = llm._handle_vertex_ai_pib( messages = source_string, system_instruction = short_instruction )
          
     else:
         stage1_prompt = AdaptiveSystemPrompt.objects.get( task_name="translation_pib_stage_1" ).prompt
         formated_stage_1_prompt = stage1_prompt.format(source_language=source_language, target_language=target_language)
-        res_sen, _ = llm._handle_nebius( messages = source_string, system_instruction = formated_stage_1_prompt )
+        res_sen, _ = llm._handle_vertex_ai_pib( messages = source_string, system_instruction = formated_stage_1_prompt )
  
     return res_sen
                      

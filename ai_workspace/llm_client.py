@@ -157,13 +157,13 @@ class LLMClient:
         output_stream = output_stream.strip()
         return output_stream ,usage
     
-    @backoff.on_exception(backoff.expo,Exception,max_tries=5,jitter=backoff.full_jitter)
+    @backoff.on_exception(backoff.expo,Exception,max_tries=5,jitter=backoff.full_jitter) 
     def _handle_vertex_ai_pib(self, messages, system_instruction):
-        logger.info("Inside _handle_vertex_ai_pib method")
+        print("Inside _handle_vertex_ai_pib method")
 
         contents = [ types.Content( role="user", parts=[ types.Part.from_text(text=system_instruction+"\n\n"+messages)]  ) ]
 
-        print("contents----->",contents)
+        #print("contents----->",contents)
      
 
         credentials_nebius = service_account.Credentials.from_service_account_file(AI_RESEARCH_VERTEX_AI_JSON_PATH, scopes=["https://www.googleapis.com/auth/cloud-platform"])
