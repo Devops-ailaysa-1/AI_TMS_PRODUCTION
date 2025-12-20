@@ -1,12 +1,13 @@
 from rest_framework import serializers
 from ai_auth.models import AiUser
 from .models import ( Glossary,TermsModel,Tbx_Download,GlossaryFiles,GlossaryTasks,GlossarySelected,
-                     MyGlossary,GlossaryMt)  
+                     MyGlossary,GlossaryMt,PibDepartmentsGlossary)  
 from rest_framework.validators import UniqueValidator
 from ai_workspace.serializers import JobSerializer,ProjectQuickSetupSerializer
-from ai_workspace.models import Project,File,Job,Task,TaskAssign,WorkflowSteps 
+from ai_workspace.models import Project,File,Job,Task,TaskAssign,WorkflowSteps, MinistryName
 import json
-
+from django.shortcuts import get_object_or_404, get_list_or_404
+from ai_staff.models import Languages
 
 class GlossarySerializer(serializers.ModelSerializer):
     class Meta:
@@ -82,6 +83,7 @@ class GlossarySetupSerializer(ProjectQuickSetupSerializer):
 
 
     def create(self, validated_data):
+        request = self.context.get("request")
         original_validated_data = validated_data.copy() ### for project create with project_type 3
         glossary_data = original_validated_data.pop('glossary')
         project = super().create(validated_data = original_validated_data)
@@ -89,6 +91,14 @@ class GlossarySetupSerializer(ProjectQuickSetupSerializer):
         glossary = Glossary.objects.create(**glossary_data,project=project)
         tasks = Task.objects.create_glossary_tasks_of_jobs(jobs=jobs,klass=Task)
         task_assign = TaskAssign.objects.assign_task(project=project)
+        if project.is_pib_glossary:
+            ministry_department_uid = request.data.get("ministry_department", None)
+            if not ministry_department_uid:
+                raise serializers.ValidationError({
+                    "ministry_department": "This field is required when is_pib_glossary is true."
+                })
+            ministry_department = get_object_or_404(MinistryName, uid=ministry_department_uid)
+            PibDepartmentsGlossary.objects.create(project=project, ministry_department=ministry_department)
         return project
 
     def update(self, instance, validated_data):

@@ -700,7 +700,6 @@ class QuickProjectSetupView(viewsets.ModelViewSet):
         #if project_type is glossary, then it will return glossarysetupserializer
         project_type = json.loads(self.request.POST.get('project_type','1'))
         if project_type == 3 or project_type == 10:
-        # if project_type == 3:
             return GlossarySetupSerializer
         return ProjectQuickSetupSerializer
 
