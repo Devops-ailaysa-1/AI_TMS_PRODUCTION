@@ -171,7 +171,7 @@ class LLMClient:
         client = genai.Client(project=AI_RESEARCH_VERTEX_AI,vertexai=True,location=AI_RESEARCH_VERTEX_AI_LOCATION,credentials=credentials_nebius,)
 
         config = types.GenerateContentConfig(temperature=0.7,top_p=0.95,response_mime_type="application/json",
-            response_schema=pib_trans_result_schema,thinking_config=types.ThinkingConfig(thinking_budget=5000))#,system_instruction=system_instruction,
+            response_schema=pib_trans_result_schema,thinking_config=types.ThinkingConfig(thinking_budget=500))#,system_instruction=system_instruction,
 
         full_text_parts = []
 
