@@ -2130,7 +2130,7 @@ def pib_mt_raw_update(task_id, segments):
     results = []
     errors = []
 
-    with ThreadPoolExecutor(max_workers=5) as executor:
+    with ThreadPoolExecutor(max_workers=8) as executor:
         futures = [executor.submit(translate_segment, seg) for seg in final_segments]
 
         for future in as_completed(futures):
