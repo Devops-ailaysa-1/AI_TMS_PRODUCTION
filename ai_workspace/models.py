@@ -224,7 +224,7 @@ class Project(models.Model):
     adaptive_file_translate = models.BooleanField(default=False)
     adaptive_simple = models.BooleanField(default=False)
     isAdaptiveTranslation = models.BooleanField(default=False) # Used to have adaptive translation or not
-
+    is_pib_glossary = models.BooleanField(default=False)
 
     class Meta:
         unique_together = ("project_name", "ai_user")
