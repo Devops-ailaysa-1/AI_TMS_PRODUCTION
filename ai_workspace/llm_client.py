@@ -529,17 +529,14 @@ def gemini_text_to_speech(text_path,language,voice_gender):
     client = genai.Client(api_key = GOOGLE_GEMINI_API)
     with open(text_path,'r') as fp:
         text = fp.read()
-    print(text)
 
     voice_name = "Achernar" if voice_gender== "FEMALE" else "Achird"
     
     voice_prompt = AdaptiveSystemPrompt.objects.get(task_name="text_to_speech").prompt.format(language_name=language)
-    # print(voice_prompt)
-    # print("-------")
-    # print(voice_gender)
+
     model = "gemini-2.5-flash-preview-tts"
 
-    contents = [ types.Content(role="user",parts=[types.Part.from_text(text=text)])]
+    contents = [ types.Content(role="user",parts=[types.Part.from_text(text=voice_prompt+"\n\n"+"Text:\n"+text)])]
 
     generate_content_config = types.GenerateContentConfig(temperature=1,
         response_modalities=["audio"],
