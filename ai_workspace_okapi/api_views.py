@@ -580,7 +580,7 @@ class SegmentsView(views.APIView, PageNumberPagination):
         page_segments = self.paginate_queryset(sorted_final_segments, request, view=self)
         
         if page_segments and task.job.project.get_mt_by_page == True and task.job.project.mt_enable == True:
-            mt_raw_update(task.id, page_segments) # to pretranslate segments in that page
+            pib_mt_raw_update(task.id, page_segments) # to pretranslate segments in that page
         
         segments_ser = SegmentSerializer(page_segments, many=True)
 
