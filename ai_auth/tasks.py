@@ -2019,250 +2019,196 @@ def pib_get_consumable_credits(doc, segment_id,split_segment_intances, seg=None)
             return MT_RawAndTM_View.get_word_count(split_seg_source, doc)
 
 
-from concurrent.futures import ThreadPoolExecutor
-from itertools import chain
-import os
-import re
+
+
 
 
 from concurrent.futures import ThreadPoolExecutor, as_completed
+import re
 from itertools import chain
-
-import logging
-
-logger = logging.getLogger(__name__)
+from django.db import transaction
+from django.db.models import Q
 
 
-def process_seg_sub_list(
-    seg_sub_list,
-    task,
-    user,
-    mt_engine,
-    isAdaptiveTranslation,
-    split_segments,
-    segment_status_id,
-    pib_pretranslate_split_count,
-):
+@task(queue="high-priority")
+def pib_mt_raw_update(task_id, segments):
+
+    from ai_workspace.models import Task, TaskAssign
     from ai_workspace_okapi.models import (
-        Segment,
-        MergeSegment,
-        SplitSegment,
-        MT_RawTranslation,
-        MtRawSplitSegment,
+        Segment, MergeSegment, SplitSegment,
+        TranslationStatus, MT_RawTranslation, MtRawSplitSegment
     )
-    from ai_workspace_okapi.api_views import get_tags
+    from ai_workspace_okapi.api_views import MT_RawAndTM_View, get_tags
 
-    update_list = []
-    update_list_for_merged = []
-    update_list_for_split = []
-    mt_segments = []
-    mt_split_segments = []
+    task = Task.objects.get(id=task_id)
+    user = task.job.project.ai_user
+    mt_engine = task.job.project.mt_engine_id
+    isAdaptiveTranslation = task.job.project.isAdaptiveTranslation
 
-    count = 1
+    MTonlytaskCeleryStatus.objects.create(
+        task_id=task_id,
+        task_name="mt_raw_update",
+        status=1,
+        celery_task_id=mt_raw_update.request.id,
+    )
 
-    for seg in seg_sub_list:
+    # ----------------------------
+    # Segment collection
+    # ----------------------------
+    if segments is None:
+        base_segments = task.document.segments_for_find_and_replace
+        merge_segments = MergeSegment.objects.filter(text_unit__document=task.document)
+        split_segments = SplitSegment.objects.filter(text_unit__document=task.document)
+        final_segments = list(chain(base_segments, merge_segments, split_segments))
+    else:
+        final_segments = segments
 
+    # ----------------------------
+    # Helpers
+    # ----------------------------
+    def get_existing_mt(seg):
         try:
-            if type(seg) is Segment:
-                mt_raw = seg.seg_mt_raw
-            elif type(seg) is MergeSegment:
-                mt_raw = seg.segments.first().seg_mt_raw
-            else:
-                mt_raw = (
+            if isinstance(seg, Segment):
+                return seg.seg_mt_raw
+            if isinstance(seg, MergeSegment):
+                return seg.segments.first().seg_mt_raw
+            if isinstance(seg, SplitSegment):
+                return (
                     seg.mt_raw_split_segment.first().mt_raw
                     if seg.mt_raw_split_segment.exists()
                     else None
                 )
         except Exception:
-            mt_raw = None
+            return None
 
-        if mt_raw is None and not seg.target:
-            initial_credit = user.credit_balance.get("total_left")
+    def translate_segment(seg):
+        """
+        Runs inside thread
+        Returns dict or None
+        """
+        mt_raw = get_existing_mt(seg)
+        if mt_raw:
+            return None
 
-            consumable_credits = pib_get_consumable_credits(
-                doc=task.document,
-                segment_id=seg.id,
-                split_segment_intances=split_segments,
-                seg=seg,
-            )
+        if not seg.source:
+            return None
 
-            if initial_credit <= consumable_credits:
-                raise Exception("Insufficient Credits")
+        consumable_credits = MT_RawAndTM_View.get_consumable_credits(
+            task.document, seg.id, None
+        )
+        if user.credit_balance["total_left"] <= consumable_credits:
+            raise RuntimeError("Insufficient Credits")
 
-            if isAdaptiveTranslation:
-                raw_mt = get_translation(
-                    mt_engine,
-                    seg.source,
-                    task.document.source_language_code,
-                    task.document.target_language_code,
-                    user_id=task.owner_pk,
-                    cc=consumable_credits,
-                    task=task,
-                )
-                mt = replace_with_gloss(seg.source, raw_mt, task)
-            else:
-                mt = get_translation(
-                    mt_engine,
-                    seg.source,
-                    task.document.source_language_code,
-                    task.document.target_language_code,
-                    user_id=task.owner_pk,
-                    cc=consumable_credits,
-                    task=task,
-                )
-                raw_mt = mt
-
-            tags = get_tags(seg)
-            seg.target = seg.temp_target = mt + tags if tags else mt
-            seg.status_id = segment_status_id
-
-            if type(seg) is SplitSegment:
-                update_list_for_split.append(seg)
-                mt_split_segments.append(
-                    {"seg": seg, "mt": mt, "mt_only": raw_mt}
-                )
-            elif type(seg) is MergeSegment:
-                update_list_for_merged.append(seg)
-                mt_segments.append(
-                    {"seg": seg, "mt": mt, "mt_only": raw_mt}
-                )
-            else:
-                update_list.append(seg)
-                mt_segments.append(
-                    {"seg": seg, "mt": mt, "mt_only": raw_mt}
-                )
-
-        count += 1
-
-    # ---------------- BULK DB OPERATIONS ----------------
-    Segment.objects.bulk_update(
-        update_list, ["target", "temp_target", "status_id"]
-    )
-    MergeSegment.objects.bulk_update(
-        update_list_for_merged, ["target", "temp_target", "status_id"]
-    )
-    SplitSegment.objects.bulk_update(
-        update_list_for_split, ["target", "temp_target", "status_id"]
-    )
-
-    MT_RawTranslation.objects.bulk_create(
-        [
-            MT_RawTranslation(
-                mt_raw=re.sub(r"<[^>]+>", "", i["mt"]),
-                mt_only=re.sub(r"<[^>]+>", "", i["mt_only"]),
-                mt_engine_id=mt_engine,
-                task_mt_engine_id=mt_engine,
-                segment_id=i["seg"].id,
-            )
-            for i in mt_segments
-        ],
-        ignore_conflicts=True,
-    )
-
-    MtRawSplitSegment.objects.bulk_create(
-        [
-            MtRawSplitSegment(
-                mt_raw=re.sub(r"<[^>]+>", "", i["mt"]),
-                mt_only=re.sub(r"<[^>]+>", "", i["mt_only"]),
-                split_segment_id=i["seg"].id,
-            )
-            for i in mt_split_segments
-        ],
-        ignore_conflicts=True,
-    )
-
-
-@task(queue="high-priority")
-def pib_mt_raw_update(task_id):
-    """
-    MT-only (raw MT) update for PIB page-wise translation
-    """
-
-    from ai_workspace.models import Task
-    from ai_workspace_okapi.models import (
-        Segment,
-        MergeSegment,
-        SplitSegment,
-        TranslationStatus,
-    )
-    from ai_workspace.models import MTonlytaskCeleryStatus,TaskPibDetails, PibTranslateStatusChoices
- 
-    from django.db.models import Q
-
-    try:
-        task = Task.objects.get(id=task_id)
-
-        MTonlytaskCeleryStatus.objects.create(
-            task_id=task_id,
-            task_name="mt_raw_update",
-            status=1,
-            celery_task_id=pib_mt_raw_update.request.id,
+        raw_mt = get_translation(
+            mt_engine,
+            seg.source,
+            task.document.source_language_code,
+            task.document.target_language_code,
+            user_id=task.owner_pk,
+            cc=consumable_credits,
+            task=task,
         )
 
-        user = task.job.project.ai_user
-        mt_engine = task.job.project.mt_engine_id
-        isAdaptiveTranslation = task.job.project.isAdaptiveTranslation
-
-        segments = task.document.segments_for_find_and_replace.filter(
-            Q(target="") | Q(target=None)
+        mt = (
+            replace_with_gloss(seg.source, raw_mt, task)
+            if isAdaptiveTranslation
+            else raw_mt
         )
-        merge_segments = MergeSegment.objects.filter(
-            text_unit__document=task.document
-        ).filter(Q(target="") | Q(target=None))
 
-        split_segments = SplitSegment.objects.filter(
-            text_unit__document=task.document
-        ).filter(Q(target="") | Q(target=None))
+        tags = get_tags(seg)
+        final_mt = mt + tags if tags else mt
 
-        final_segments = list(chain(segments, merge_segments, split_segments))
+        return {
+            "seg": seg,
+            "mt": final_mt,
+            "mt_only": raw_mt,
+        }
 
-        segment_status_id = TranslationStatus.objects.get(
-            status_id=103
-        ).id
+    # ----------------------------
+    # ThreadPool Execution
+    # ----------------------------
+    results = []
+    errors = []
 
-        pib_pretranslate_split_count = int(
-            os.getenv("PIB_PRETRASLATE_SPLIT_COUNT", 10)
+    with ThreadPoolExecutor(max_workers=5) as executor:
+        futures = [executor.submit(translate_segment, seg) for seg in final_segments]
+
+        for future in as_completed(futures):
+            try:
+                res = future.result()
+                if res:
+                    results.append(res)
+            except Exception as e:
+                errors.append(str(e))
+
+    if errors:
+        logger.error(errors)
+
+    # ----------------------------
+    # Prepare bulk updates
+    # ----------------------------
+    seg_updates, merge_updates, split_updates = [], [], []
+    mt_segments, mt_split_segments = [], []
+
+    translated_status = TranslationStatus.objects.get(status_id=103).id
+
+    for item in results:
+        seg = item["seg"]
+        seg.target = item["mt"]
+        seg.temp_target = item["mt"]
+        seg.status_id = translated_status
+
+        if isinstance(seg, Segment):
+            seg_updates.append(seg)
+            mt_segments.append(item)
+        elif isinstance(seg, MergeSegment):
+            merge_updates.append(seg)
+            mt_segments.append(item)
+        elif isinstance(seg, SplitSegment):
+            split_updates.append(seg)
+            mt_split_segments.append(item)
+
+    # ----------------------------
+    # Bulk DB operations
+    # ----------------------------
+    with transaction.atomic():
+        Segment.objects.bulk_update(seg_updates, ["target", "temp_target", "status_id"])
+        MergeSegment.objects.bulk_update(
+            merge_updates, ["target", "temp_target", "status_id"]
         )
-        print("PIB_PRETRASLATE_SPLIT_COUNT ===> ", pib_pretranslate_split_count)
+        SplitSegment.objects.bulk_update(
+            split_updates, ["target", "temp_target", "status_id"]
+        )
 
-        segment_sub_list = [
-            final_segments[i : i + pib_pretranslate_split_count]
-            for i in range(0, len(final_segments), pib_pretranslate_split_count)
-        ]
-        print("Total sub lists ===> ", len(segment_sub_list))
-        print("Segments to process ===> ", len(final_segments))
-        print("User Credits ===> ", user.credit_balance.get("total_left"))
-        print("segment_sub_list ===> ", segment_sub_list)
-
-        MAX_WORKERS = 5
-
-        with ThreadPoolExecutor(max_workers=MAX_WORKERS) as executor:
-            futures = [
-                executor.submit(
-                    process_seg_sub_list,
-                    sub_list,
-                    task,
-                    user,
-                    mt_engine,
-                    isAdaptiveTranslation,
-                    split_segments,
-                    segment_status_id,
-                    pib_pretranslate_split_count,
+        MT_RawTranslation.objects.bulk_create(
+            [
+                MT_RawTranslation(
+                    mt_raw=re.sub(r"<[^>]+>", "", i["mt"]),
+                    mt_only=re.sub(r"<[^>]+>", "", i["mt_only"]),
+                    mt_engine_id=mt_engine,
+                    task_mt_engine_id=mt_engine,
+                    segment_id=i["seg"].id,
                 )
-                for sub_list in segment_sub_list
-            ]
+                for i in mt_segments
+            ],
+            ignore_conflicts=True,
+        )
 
-            for future in as_completed(futures):
-                future.result()
+        MtRawSplitSegment.objects.bulk_create(
+            [
+                MtRawSplitSegment(
+                    mt_raw=re.sub(r"<[^>]+>", "", i["mt"]),
+                    mt_only=re.sub(r"<[^>]+>", "", i["mt_only"]),
+                    split_segment_id=i["seg"].id,
+                )
+                for i in mt_split_segments
+            ],
+            ignore_conflicts=True,
+        )
 
-        logger.info("PIB MT RAW UPDATE COMPLETED")
+    logger.info("mt_raw_update completed successfully")
 
-    except Exception as e:
-        logger.exception("PIB MT RAW UPDATE FAILED")
 
-        instance = TaskPibDetails.objects.get(task=task_id)
-        instance.status = PibTranslateStatusChoices.failed
-        instance.save()
 
 
 
