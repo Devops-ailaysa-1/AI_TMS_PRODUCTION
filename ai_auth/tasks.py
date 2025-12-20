@@ -2223,11 +2223,16 @@ def pib_mt_raw_update(task_id):
         pib_pretranslate_split_count = int(
             os.getenv("PIB_PRETRASLATE_SPLIT_COUNT", 10)
         )
+        print("PIB_PRETRASLATE_SPLIT_COUNT ===> ", pib_pretranslate_split_count)
 
         segment_sub_list = [
             final_segments[i : i + pib_pretranslate_split_count]
             for i in range(0, len(final_segments), pib_pretranslate_split_count)
         ]
+        print("Total sub lists ===> ", len(segment_sub_list))
+        print("Segments to process ===> ", len(final_segments))
+        print("User Credits ===> ", user.credit_balance.get("total_left"))
+        print("segment_sub_list ===> ", segment_sub_list)
 
         MAX_WORKERS = 5
 
