@@ -2442,17 +2442,18 @@ def transcribe_short_file(speech_file,source_code,obj,length,user,hertz):
     else:
         ai_user = user
         news_transcribe = True
-    client = speech.SpeechClient()
+    if not user.is_pib:
+        client = speech.SpeechClient()
 
-    with io.open(speech_file, "rb") as audio_file:
-        content = audio_file.read()
+        with io.open(speech_file, "rb") as audio_file:
+            content = audio_file.read()
 
-    audio = speech.RecognitionAudio(content=content)
+        audio = speech.RecognitionAudio(content=content)
 
-    sample_hertz = hertz if hertz >= 48000 else 8000
+        sample_hertz = hertz if hertz >= 48000 else 8000
 
-    config = speech.RecognitionConfig(encoding=speech.RecognitionConfig.AudioEncoding.MP3,sample_rate_hertz=sample_hertz,language_code=source_code, enable_automatic_punctuation=True,)
-    try:
+        config = speech.RecognitionConfig(encoding=speech.RecognitionConfig.AudioEncoding.MP3,sample_rate_hertz=sample_hertz,language_code=source_code, enable_automatic_punctuation=True,)
+        
         response = client.recognize(config=config, audio=audio)
         transcript=''
         for result in response.results:
@@ -2461,16 +2462,19 @@ def transcribe_short_file(speech_file,source_code,obj,length,user,hertz):
         file_length = int(response.total_billed_time.seconds)
         
         record_api_usage.apply_async(("GCP","Transcription",ai_user.uid,ai_user.email,file_length), queue='low-priority')
+    else:
+        transcript = gemini_mp3(speech_file=speech_file)
+        audio = AudioSegment.from_file(speech_file)
+        file_length = int(audio.duration_seconds) 
 
-        if news_transcribe:
-            return {"transcripted_text":transcript,"audio_file_length":file_length}
-        ser = TaskTranscriptDetailSerializer(data={"transcripted_text":transcript,"task":obj.id,"audio_file_length":file_length,"user":user.id})
-        if ser.is_valid():
-            ser.save()
-            return (ser.data)
-        return (ser.errors)
-    except:
-        return ({'msg':'Something  went wrong in Google Cloud Api'})
+    if news_transcribe:
+        return {"transcripted_text":transcript,"audio_file_length":file_length}
+    ser = TaskTranscriptDetailSerializer(data={"transcripted_text":transcript,"task":obj.id,"audio_file_length":file_length,"user":user.id})
+    if ser.is_valid():
+        ser.save()
+        return (ser.data)
+    return (ser.errors)
+ 
 
 
 
