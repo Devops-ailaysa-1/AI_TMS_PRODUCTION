@@ -86,7 +86,7 @@ class GlossarySetupSerializer(ProjectQuickSetupSerializer):
         request = self.context.get("request")
         original_validated_data = validated_data.copy() ### for project create with project_type 3
         glossary_data = original_validated_data.pop('glossary')
-        ministry_uid = validated_data.pop("ministry_department", None)
+        ministry_uid = original_validated_data.pop("ministry_department", None)
         project = super().create(validated_data = original_validated_data)
         jobs = project.get_jobs
         glossary = Glossary.objects.create(**glossary_data,project=project)
@@ -108,7 +108,9 @@ class GlossarySetupSerializer(ProjectQuickSetupSerializer):
             glossary_instance = instance.glossary_project
             glossary_data = validated_data.pop('glossary')
             glossary_serializer.update(glossary_instance, glossary_data)
-
+        if 'ministry_department' in validated_data:
+            validated_data.pop('ministry_department')
+            
         return super().update(instance, validated_data)
 
 
