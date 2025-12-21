@@ -990,7 +990,7 @@ def replace_with_gloss(src, raw_mt, task):
         if gloss:
             final_mt = replace_mt_with_gloss(src, raw_mt, gloss, source_language, target_language)
     
-    elif proj.is_pib:
+    elif proj.ai_user.is_pib:
         print("inside task replace_with_gloss___pib")
         gloss, source_language, target_language = check_source_words(src, task)
         if gloss:
