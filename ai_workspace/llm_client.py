@@ -435,9 +435,13 @@ def gemini_mp3(speech_file):
     html_parts = []
 
     for i in json.loads(full_text)["result"]:
+        # html_parts.append(
+        #     f"<p>{i['timestamp']}<br>{i['transcription_result']}</p>"
+        # )
         html_parts.append(
-            f"<p>{i['timestamp']}<br>{i['transcription_result']}</p>"
+            f"<p>{i['transcription_result']}</p>"
         )
+        html_parts.append("<br>")
 
     all_subtitle = "".join(html_parts)
     
