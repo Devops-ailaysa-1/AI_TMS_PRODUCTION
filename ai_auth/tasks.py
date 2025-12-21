@@ -974,7 +974,7 @@ def replace_with_gloss(src, raw_mt, task):
 
     final_mt = raw_mt
     proj = task.job.project
-    print("inside task replace_with_gloss")
+    
 
     # if GlossarySelected.objects.filter(project=proj, glossary__project__project_type_id=10).exists():
     
@@ -983,11 +983,19 @@ def replace_with_gloss(src, raw_mt, task):
 
     if GlossarySelected.objects.filter(project=proj).exists() or \
         (Glossary.objects.filter(file_translate_glossary=proj).exists()):
+        print("inside task replace_with_gloss")
 
         gloss, source_language, target_language = check_source_words(src, task)
 
         if gloss:
             final_mt = replace_mt_with_gloss(src, raw_mt, gloss, source_language, target_language)
+    
+    elif proj.is_pib:
+        print("inside task replace_with_gloss___pib")
+        gloss, source_language, target_language = check_source_words(src, task)
+        if gloss:
+            final_mt = replace_mt_with_gloss(src, raw_mt, gloss, source_language, target_language)
+
     return final_mt
     
 
