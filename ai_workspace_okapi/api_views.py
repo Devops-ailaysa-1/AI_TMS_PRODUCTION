@@ -3317,7 +3317,7 @@ def check_source_words(user_input, task):
     if user.is_pib:
         ministry_department =  task.proj_obj.pib_stories.last().ministry_department
  
-        pib_depart_gloss = TermsModel.objects.filter( ministry_department = ministry_department, job__target_language=target_language,
+        pib_depart_gloss = TermsModel.objects.filter( term_ministry_department = ministry_department, job__target_language=target_language,
                                   job__source_language = source_language).filter(tl_term__isnull=False).exclude(tl_term='')
       
     queryset = queryset | pib_depart_gloss
