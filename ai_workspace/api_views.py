@@ -2829,8 +2829,7 @@ def text_to_speech_task(obj,language,gender,user,voice_name):
     account_debit_user = project.team.owner if project.team else project.ai_user
     consumable_credits = get_consumable_credits_for_text_to_speech(len(data))
     initial_credit = account_debit_user.credit_balance.get("total_left")
-    print(initial_credit)
-    initial_credit = 100000000
+    #@print(initial_credit)
     if initial_credit > consumable_credits:
         record_api_usage.apply_async(("GCP","Text to Speech",ai_user.uid,ai_user.email,consumable_credits), queue='low-priority')
         
