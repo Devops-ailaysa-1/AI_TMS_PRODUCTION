@@ -437,6 +437,11 @@ class Files_Jobs_List(APIView):
             individual_gloss_project_id = project.individual_gloss_project.project.id
         else:
             individual_gloss_project_id = None
+        
+        if hasattr(project, 'pib_glossary') and project.pib_glossary:
+            ministry_department = project.pib_glossary.ministry_department.name
+        else:
+            ministry_department = None
 
         glossary_selected = True if project.project.filter(glossary__project__project_type_id = 3).exists() else False 
         glossary = GlossarySerializer(gloss).data if gloss else None
@@ -449,7 +454,8 @@ class Files_Jobs_List(APIView):
                         "contents":contents.data, "steps":steps.data, "project_name": project.project_name, "team":project.get_team,"get_mt_by_page":project.get_mt_by_page,\
                          "team_edit":team_edit,"project_type_id":project.project_type.id,"mt_engine_id":project.mt_engine_id,'pre_translate':project.pre_translate,\
                          "project_deadline":project.project_deadline, "mt_enable": project.mt_enable, "revision_step_edit":project.PR_step_edit, \
-                            "glossary_selected":glossary_selected, "id":project.id, "isAdaptive":isAdaptive, "individual_gloss_project_id": individual_gloss_project_id}, status=200)
+                            "glossary_selected":glossary_selected, "id":project.id, "isAdaptive":isAdaptive, "individual_gloss_project_id": individual_gloss_project_id,
+                            'ministry_department': ministry_department}, status=200)
 
 
 
