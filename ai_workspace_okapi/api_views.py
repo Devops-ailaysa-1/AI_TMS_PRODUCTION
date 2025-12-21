@@ -3323,6 +3323,7 @@ def check_source_words(user_input, task):
     queryset = queryset | pib_depart_gloss
 
     print(queryset)
+    print("Total Glossary Terms for this task:",queryset.count())
 
 
     if user_input[-1] == ".":
