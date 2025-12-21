@@ -423,7 +423,11 @@ class ProjectQuickSetupSerializer(serializers.ModelSerializer):
 	glossary_job_update = serializers.BooleanField(default=None,write_only=True,required=False,allow_null=True)
 	individual_gloss_project_id = serializers.SerializerMethodField()
 	story_creation_type = serializers.SerializerMethodField(method_name="get_pib_story_creation_type") # for the pip users
-	
+	ministry_department = serializers.UUIDField(
+			required=False,
+			allow_null=True,
+			write_only=True)
+
 	class Meta:
 		model = Project
 		fields = ("id","book_project_id", "project_name","assigned", "jobs","clone_available","assign_enable","files",
@@ -431,7 +435,7 @@ class ProjectQuickSetupSerializer(serializers.ModelSerializer):
 					"project_deadline","pre_translate","copy_paste_enable","workflow_id","team_exist","mt_engine_id",\
 					"project_type_id","voice_proj_detail","steps","contents",'file_create_type',"subjects","created_at",\
 					"mt_enable","from_text",'get_assignable_tasks_exists','designer_project_detail','get_mt_by_page',\
-					'file_translate','adaptive_file_translate', 'isAdaptiveTranslation', 'default_gloss_project_id', 'glossary_proj_id',"glossary_job_update", "adaptive_simple", "individual_gloss_project_id", "story_creation_type", "is_pib_glossary")
+					'file_translate','adaptive_file_translate', 'isAdaptiveTranslation', 'default_gloss_project_id', 'glossary_proj_id',"glossary_job_update", "adaptive_simple", "individual_gloss_project_id", "story_creation_type", "is_pib_glossary","ministry_department")
 
 	def get_individual_gloss_project_id(self, obj):
 		if hasattr(obj, 'individual_gloss_project') and obj.individual_gloss_project:
@@ -468,6 +472,7 @@ class ProjectQuickSetupSerializer(serializers.ModelSerializer):
 		data["project_type_id"] = data.get("project_type",[1])[0]
 		data["project_name"] = data.get("project_name", [None])[0]
 		data["is_pib_glossary"] = data.get("is_pib_glossary", ['false'])[0]
+		data["ministry_department"] = data.get("ministry_department", [None])[0]
 		data["default_gloss_project_id"] = data.get("default_gloss_project_id", [None])[0]
 		data["project_deadline"] = data.get("project_deadline",[None])[0]
 		data['mt_engine_id'] = data.get('mt_engine',[1])[0]
@@ -881,6 +886,20 @@ class ProjectQuickSetupSerializer(serializers.ModelSerializer):
 		task_assign = TaskAssign.objects.assign_task(project=project)
 		print(task_assign)
 		return  project
+	
+	def to_representation(self, instance):
+		data = super().to_representation(instance)
+
+		if instance.project_type_id == 3 and instance.is_pib_glossary:
+			pib = instance.pib_glossary.first()
+			data["ministry_department"] = (
+				str(pib.ministry_department.uid)
+				if pib and pib.ministry_department else None
+			)
+		else:
+			data.pop("ministry_department", None)
+
+		return data
 
 class DinamalarProjectListSerializer(serializers.ModelSerializer):
     class Meta:

@@ -86,18 +86,18 @@ class GlossarySetupSerializer(ProjectQuickSetupSerializer):
         request = self.context.get("request")
         original_validated_data = validated_data.copy() ### for project create with project_type 3
         glossary_data = original_validated_data.pop('glossary')
+        ministry_uid = validated_data.pop("ministry_department", None)
         project = super().create(validated_data = original_validated_data)
         jobs = project.get_jobs
         glossary = Glossary.objects.create(**glossary_data,project=project)
         tasks = Task.objects.create_glossary_tasks_of_jobs(jobs=jobs,klass=Task)
         task_assign = TaskAssign.objects.assign_task(project=project)
         if project.is_pib_glossary:
-            ministry_department_uid = request.data.get("ministry_department", None)
-            if not ministry_department_uid:
+            if not ministry_uid:
                 raise serializers.ValidationError({
                     "ministry_department": "This field is required when is_pib_glossary is true."
                 })
-            ministry_department = get_object_or_404(MinistryName, uid=ministry_department_uid)
+            ministry_department = get_object_or_404(MinistryName, uid=ministry_uid)
             PibDepartmentsGlossary.objects.create(project=project, ministry_department=ministry_department)
         return project
 
