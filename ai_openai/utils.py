@@ -469,8 +469,9 @@ def replace_gloss_gemini(sentence,system_instruction):
             full_text+=chunk.text
     try:
         full_text = json.loads(full_text)['replaced_sentence']
+        return full_text
     except:
         print("Gemini Replace Glossary - JSON decode error")
         full_text = full_text
      
-    return sentence
+        return None
