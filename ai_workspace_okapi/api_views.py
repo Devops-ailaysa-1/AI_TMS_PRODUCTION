@@ -3321,8 +3321,7 @@ def check_source_words(user_input, task):
                                   job__source_language = source_language).filter(tl_term__isnull=False).exclude(tl_term='')
       
     queryset = queryset | pib_depart_gloss
-
-    print(queryset)
+ 
     print("Total Glossary Terms for this task:",queryset.count())
 
 

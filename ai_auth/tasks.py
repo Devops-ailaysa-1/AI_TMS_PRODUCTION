@@ -977,7 +977,7 @@ def replace_mt_with_gloss(src, raw_mt, gloss, source_language, target_language):
     tar_lang_id_to_check = target_language.id
     internal_flow_instance = InternalFlowPrompts.objects.get(name='replace_mt_with_gloss')
     prompt_phrase = internal_flow_instance.prompt_phrase
-    print(prompt_phrase)
+    
 
     gloss_list = gloss_prompt(gloss)
 
@@ -990,37 +990,31 @@ def replace_mt_with_gloss(src, raw_mt, gloss, source_language, target_language):
     source_language=src_lang,
     glossary_list=str(gloss_list)
 )
-    print(replace_prompt)
-    extra_prompt = ExtraReplacePrompt.objects.filter(internal_prompt=internal_flow_instance,language=target_language)
+     
+    #extra_prompt = ExtraReplacePrompt.objects.filter(internal_prompt=internal_flow_instance,language=target_language)
 
-    if extra_prompt:
-        replace_prompt = replace_prompt + extra_prompt.last().prompt
-    #completion = openai.ChatCompletion.create(model=OPEN_AI_GPT_MODEL_REPLACE,messages=[{"role": "user", 
-     #                     
+    #if extra_prompt:
+    #    replace_prompt = replace_prompt + extra_prompt.last().prompt
+                        
     sentence = f"""Source {source_language}:\n{src}\n\nTranslated {tar_lang}: {raw_mt} """   
     res = replace_gloss_gemini(sentence=sentence,system_instruction=replace_prompt) 
-    #res = completion["choices"][0]["message"]["content"]
-    lang_gram_prompt = LanguageGrammarPrompt.objects.filter(language=target_language)
-    if lang_gram_prompt:
-        tamil_morph_result = ""
-        lang_gram_prompt = lang_gram_prompt.last() ### only for tamil language
-        if tar_lang_id_to_check  == 77: # tamil id 
-            lang_code = source_language.locale_code
-            tamil_morph_result = tamil_morph_prompt(src,raw_mt,gloss,lang_code,src_lang,tar_lang)
-        res = gemini_model_generative(lang_gram_prompt.prompt.format(raw_mt,str(tamil_morph_result),res))  
+    if res:
+        return res
+    else:
+        print("returning raw_mt error in gloss replacement")
+        return raw_mt
+     
+    # lang_gram_prompt = LanguageGrammarPrompt.objects.filter(language=target_language)
+    # if lang_gram_prompt:
+    #     tamil_morph_result = ""
+    #     lang_gram_prompt = lang_gram_prompt.last() ### only for tamil language
+    #     if tar_lang_id_to_check  == 77: # tamil id 
+    #         lang_code = source_language.locale_code
+    #         tamil_morph_result = tamil_morph_prompt(src,raw_mt,gloss,lang_code,src_lang,tar_lang)
+    #     res = gemini_model_generative(lang_gram_prompt.prompt.format(raw_mt,str(tamil_morph_result),res)) 
+    # else:
  
-        
-        # Credit calculation
-
-        # prompt_usage = completion['usage']
-        # total_token = prompt_usage['total_tokens']
-        # consumed_credits = get_consumable_credits_for_openai_text_generator(total_token)
-        # debit_status, status_code = UpdateTaskCreditStatus.update_credits(user, consumed_credits)
-
-    # except:
-    #     logger.error("error in process ing adaptive prompt")
-    #     res = raw_mt
-    return res 
+    #     return res 
 
 
 
