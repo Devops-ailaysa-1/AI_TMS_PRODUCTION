@@ -974,6 +974,7 @@ def replace_with_gloss(src, raw_mt, task):
 
     final_mt = raw_mt
     proj = task.job.project
+    print("inside task replace_with_gloss")
 
     # if GlossarySelected.objects.filter(project=proj, glossary__project__project_type_id=10).exists():
     
@@ -1747,12 +1748,13 @@ def task_create_and_update_pib_news_detail(task_details_id, json_data, update=Fa
     from ai_workspace.models import PIBSystemLanguagePrompts
 
     task_pib = TaskPibDetails.objects.get(uid=task_details_id)
+    task = task_pib.task
 
     try:
         llm = LLMClient("nebius", settings.ADAPTIVE_TRANSLATE_LLM_MODEL_PIB, "")
 
-        source_language = task_pib.task.job.source_language.language
-        target_language = task_pib.task.job.target_language.language
+        source_language = task.job.source_language.language
+        target_language = task.job.target_language.language
 
         language_prompt = PIBSystemLanguagePrompts.objects.get(language_name=target_language).system_prompt
 
@@ -1776,7 +1778,8 @@ def task_create_and_update_pib_news_detail(task_details_id, json_data, update=Fa
             )
             #short_trans ,_ = llm._handle_nebius( system_instruction=instruction, messages=text) 
             short_trans ,_ = llm._handle_vertex_ai_pib( system_instruction=instruction, messages=text) 
-            return short_trans
+            mt = replace_with_gloss(text, short_trans, task)
+            return mt
 
         # def translate_long(text, prev_text=None): 
         #     first_pass, _ = llm._handle_nebius(system_instruction=stage1_prompt.format(source_language=source_language,target_language=target_language),
@@ -1806,8 +1809,9 @@ def task_create_and_update_pib_news_detail(task_details_id, json_data, update=Fa
                 else f"source_text: {text}"#\n\ntarget_text: {first_pass}
             )
             first_pass, _ = llm._handle_vertex_ai_pib(system_instruction= language_prompt,messages=refinement_input)
+            mt = replace_with_gloss(text, first_pass, task)
  
-            return first_pass
+            return mt
 
         def translate_paragraphs(paragraphs):
             results = []
@@ -1821,8 +1825,8 @@ def task_create_and_update_pib_news_detail(task_details_id, json_data, update=Fa
                 else:
                     prev_para = paragraphs[idx - 1] if idx > 0 else None
                     prev_translation = results[idx - 1] if idx > 0 else None
-                    print("-------->",prev_para)
-                    print("-------->",prev_translation)
+                    # print("-------->",prev_para)
+                    # print("-------->",prev_translation)
                     results.append(translate_long_vertex_pib(para, prev_para,prev_translation))
             return "".join(f"<p>{p}</p>" for p in results)
 
@@ -2109,11 +2113,12 @@ def pib_mt_raw_update(task_id, segments):
             task=task,
         )
 
-        mt = (
-            replace_with_gloss(seg.source, raw_mt, task)
-            if isAdaptiveTranslation
-            else raw_mt
-        )
+        # mt = (
+        #     replace_with_gloss(seg.source, raw_mt, task)
+        #     if isAdaptiveTranslation
+        #     else raw_mt
+        # )
+        mt = replace_with_gloss(seg.source, raw_mt, task)
 
         tags = get_tags(seg)
         final_mt = mt + tags if tags else mt
