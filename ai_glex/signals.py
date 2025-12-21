@@ -15,15 +15,21 @@ def count_entries(file_path):
 
 @task(queue='high-priority')
 def update_words_from_template(instance_id): #update_words_from_template(sender, instance, *args, **kwargs)
-    from ai_glex.models import GlossaryFiles
+    from ai_glex.models import GlossaryFiles,PibDepartmentsGlossary
     from ai_workspace_okapi.utils import nltk_lemma
     instance = GlossaryFiles.objects.get(id=instance_id)
     glossary_obj = instance.project.glossary_project
     dataset = Dataset()
     instance_job_id = instance.job_id
+    project = instance.project
     instance_id = instance.id
     lang_code = instance.job.source_language.locale_code
     imported_data = dataset.load(instance.file.read(), format='xlsx')
+    if project.ai_user.is_pib:
+        ministry_department_instance =  PibDepartmentsGlossary.objects.filter(project=project).last()
+    else:
+        ministry_department_instance = None
+
     if instance.source_only == False and instance.job.source_language != instance.job.target_language:
         for data in imported_data:
             if data[2]:
@@ -42,7 +48,11 @@ def update_words_from_template(instance_id): #update_words_from_template(sender,
                                 data[2].strip() if len(data) > 2 and data[2] else None,  # SL term column
                                 data[3].strip() if len(data) > 3 and data[3] else None,
                                 data[4].strip() if len(data) > 4 and data[4] else None)  # For word choice
-                                               
+
+                if ministry_department_instance:
+                    value.term_ministry_department = ministry_department_instance.ministry_department
+                    print(ministry_department_instance.ministry_department)
+
                 value.glossary_id = glossary_obj.id
                 value.file_id = instance_id
                 value.job_id = instance_job_id
@@ -66,6 +76,10 @@ def update_words_from_template(instance_id): #update_words_from_template(sender,
             value.glossary_id = glossary_obj.id
             value.file_id = instance.id
             value.job_id = instance.job_id
+            
+            if ministry_department_instance:
+                value.term_ministry_department = ministry_department_instance.ministry_department
+                print("===>",ministry_department_instance.ministry_department)
             value.save()
         instance.status  = "FINISHED"
         instance.save()
