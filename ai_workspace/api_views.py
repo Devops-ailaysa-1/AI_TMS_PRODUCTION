@@ -439,7 +439,7 @@ class Files_Jobs_List(APIView):
             individual_gloss_project_id = None
         
         if hasattr(project, 'pib_glossary') and project.pib_glossary:
-            ministry_department = project.pib_glossary.ministry_department.name
+            ministry_department = project.pib_glossary.ministry_department.uid
         else:
             ministry_department = None
 
