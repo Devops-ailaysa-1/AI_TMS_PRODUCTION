@@ -472,7 +472,7 @@ class ProjectQuickSetupSerializer(serializers.ModelSerializer):
 		data["project_type_id"] = data.get("project_type",[1])[0]
 		data["project_name"] = data.get("project_name", [None])[0]
 		data["is_pib_glossary"] = data.get("is_pib_glossary", ['false'])[0]
-		data["ministry_department"] = data.get("ministry_department", [None])[0]
+		# data["ministry_department"] = data.get("ministry_department", [None])[0]
 		data["default_gloss_project_id"] = data.get("default_gloss_project_id", [None])[0]
 		data["project_deadline"] = data.get("project_deadline",[None])[0]
 		data['mt_engine_id'] = data.get('mt_engine',[1])[0]
