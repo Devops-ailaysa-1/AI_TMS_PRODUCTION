@@ -3304,38 +3304,45 @@ def check_source_words(user_input, task):
     from ai_qa.api_views import remove_tags
     proj = task.job.project
     user = proj.ai_user
-    target_language = task.job.target_language
+    ## task is the glossary task
+    target_language = task.job.target_language  
     source_language = task.job.source_language
 
     user_input = remove_tags(user_input)
     lang_code = source_language.locale_code
     glossary_selected = GlossarySelected.objects.filter(project = proj).values('glossary')
 
-    queryset = TermsModel.objects.filter(glossary__in=glossary_selected).filter(job__target_language=target_language).\
-              filter(tl_term__isnull=False).exclude(tl_term='') ### all the glossary words has been listed here for this task
-    
-    if user.is_pib:
+    if user.is_pib and proj.project_type.type == "News Project": 
+        print("task",task,task.id)
         ministry_department =  task.proj_obj.pib_stories.last().ministry_department
+
+        queryset = TermsModel.objects.filter(glossary__in=glossary_selected).filter(job__target_language=target_language).\
+              filter(tl_term__isnull=False).exclude(tl_term='')  
  
         pib_depart_gloss = TermsModel.objects.filter( term_ministry_department = ministry_department, job__target_language=target_language,
                                   job__source_language = source_language).filter(tl_term__isnull=False).exclude(tl_term='')
       
-    queryset = queryset | pib_depart_gloss
+        queryset = queryset | pib_depart_gloss
+        print("Total Glossary Terms for this task:",queryset.count())
+    else:
+        queryset = TermsModel.objects.filter(glossary__in=glossary_selected).filter(job__target_language=target_language).\
+              filter(tl_term__isnull=False).exclude(tl_term='') 
+
+    if queryset:
  
-    print("Total Glossary Terms for this task:",queryset.count())
+        if user_input[-1] == ".":
+            user_input = user_input[:-1]
+        
+        matching_exact_queryset = matching_word(user_input,lang_code=lang_code)
 
-
-    if user_input[-1] == ".":
-        user_input = user_input[:-1]
+        all_sorted_query = queryset.filter(matching_exact_queryset)
+        all_sorted_query = all_sorted_query.distinct()
     
-    matching_exact_queryset = matching_word(user_input,lang_code=lang_code)
-
-    all_sorted_query = queryset.filter(matching_exact_queryset)
-    all_sorted_query = all_sorted_query.distinct()
- 
-    selected_gloss_term_instances = term_model_source_translate(all_sorted_query, lang_code,target_language.locale_code, user) 
- 
-    return selected_gloss_term_instances, source_language, target_language
+        selected_gloss_term_instances = term_model_source_translate(all_sorted_query, lang_code,target_language.locale_code, user) 
+    
+        return selected_gloss_term_instances, source_language, target_language
+    else:
+        return None
 
 def target_source_words(target_mt,task):
 
