@@ -438,7 +438,7 @@ class Files_Jobs_List(APIView):
         else:
             individual_gloss_project_id = None
         
-        if hasattr(project, 'pib_glossary') and project.pib_glossary:
+        if hasattr(project, 'pib_glossary') and project.pib_glossary.first():
             ministry_department = str(project.pib_glossary.first().ministry_department.uid)
         else:
             ministry_department = None
