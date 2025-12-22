@@ -1769,17 +1769,36 @@ from ai_workspace.models import Task, TaskPibDetails, TrackSegmentsBatchStatus,T
 
 
 import re
+
+def html_to_list(text: str):
+    # 1. Extract full <p>...</p> blocks (multiline-safe)
+    paragraphs = re.findall(r"<p>(.*?)</p>", text, flags=re.DOTALL | re.IGNORECASE)
+
+    results = []
+
+    for para in paragraphs:
+        # 2. Split on <br>, <br/>, <br />
+        lines = re.split(r"<br\s*/?>", para, flags=re.IGNORECASE)
+
+        for line in lines:
+            # 3. Remove any leftover HTML tags
+            clean_line = re.sub(r"<.*?>", "", line).strip()
+            if clean_line:
+                results.append(clean_line)
+
+    return results
+
+
+# def html_to_list(text):
+#     print("Input HTML:", text)
+#     clean = re.sub(r"<br\s*/?>", "<p></p>", text)
  
-def html_to_list(text):
-    print("Input HTML:", text)
-    clean = re.sub(r"<br\s*/?>", "<p></p>", text)
- 
-    parts = re.findall(r"<p>(.*?)</p>", clean)
-    if parts:
+#     parts = re.findall(r"<p>(.*?)</p>", clean)
+#     if parts:
     
-        return parts
-    else:
-        return [text]
+#         return parts
+#     else:
+#         return [text]
 
  
 def text_to_html(text: str) -> str:
