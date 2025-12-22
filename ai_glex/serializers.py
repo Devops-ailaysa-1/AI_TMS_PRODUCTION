@@ -53,6 +53,12 @@ class TermsSerializer(serializers.ModelSerializer):
             lang_code = instance.job.source_language.locale_code
             instance.root_word =  nltk_lemma(word=instance.sl_term.lower(),language=lang_code)
             instance.save()
+
+        ministry_department = instance.glossary.file_translate_glossary.pib_stories.first()
+        if ministry_department:
+            instance.term_ministry_department = ministry_department
+            instance.save()
+            
         return instance
        
 class GlossarySelectedSerializer(serializers.ModelSerializer):
