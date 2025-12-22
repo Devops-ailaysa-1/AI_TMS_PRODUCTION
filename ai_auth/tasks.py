@@ -1768,6 +1768,7 @@ from ai_workspace.llm_client import LLMClient
 from ai_workspace.models import Task, TaskPibDetails, TrackSegmentsBatchStatus,TrackSegmentsBatchStatus, TaskNewsPIBMT
 import re
 from typing import List
+ 
 
 def html_to_list(text: str, preserve_paragraphs: bool = False) -> List:
     """
@@ -1797,8 +1798,10 @@ def html_to_list(text: str, preserve_paragraphs: bool = False) -> List:
 
             if cleaned:
                 output.append(cleaned)
-
-        return output
+        if not output:
+            return [text]
+        else:
+            return output
 
     else:
         # -------- Flat list mode --------
@@ -1811,6 +1814,10 @@ def html_to_list(text: str, preserve_paragraphs: bool = False) -> List:
                 line = re.sub(r"<.*?>", "", line).strip()
                 if line:
                     output.append(line)
+        if not output:
+            return [text]
+        else:
+            return output
 
         return output
 
