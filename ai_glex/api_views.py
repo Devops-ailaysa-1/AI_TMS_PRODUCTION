@@ -374,7 +374,7 @@ class TermUploadView(viewsets.ModelViewSet):
         if project.adaptive_simple == True and term_count >= 1000:
             return Response({'msg': "Terms upload limit reached for this glossary (1000 terms max)."}, status=400)
         
-        serializer = TermsSerializer(data={**request.POST.dict(),"job":job.id,"glossary":glossary})
+        serializer = TermsSerializer(data={**request.POST.dict(),"job":job.id,"glossary":glossary}, context={'project': project})
         if serializer.is_valid():
             serializer.save()
             self.update_task_assign(job,user)
