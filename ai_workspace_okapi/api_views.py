@@ -3304,14 +3304,16 @@ def check_source_words(user_input, task):
     from ai_qa.api_views import remove_tags
     proj = task.job.project
     user = proj.ai_user
-    target_language = task.job.target_language
+    ## task is the glossary task
+    target_language = task.job.target_language  
     source_language = task.job.source_language
 
     user_input = remove_tags(user_input)
     lang_code = source_language.locale_code
     glossary_selected = GlossarySelected.objects.filter(project = proj).values('glossary')
 
-    if user.is_pib:
+    if user.is_pib and proj.project_type.type == "News Project": 
+        print("task",task,task.id)
         ministry_department =  task.proj_obj.pib_stories.last().ministry_department
 
         queryset = TermsModel.objects.filter(glossary__in=glossary_selected).filter(job__target_language=target_language).\
