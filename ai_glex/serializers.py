@@ -54,9 +54,9 @@ class TermsSerializer(serializers.ModelSerializer):
             instance.root_word =  nltk_lemma(word=instance.sl_term.lower(),language=lang_code)
             instance.save()
 
-        pib_story = instance.glossary.file_translate_glossary.pib_stories.first()
-        if pib_story:
-            instance.term_ministry_department = pib_story.ministry_department
+        pib_story = instance.glossary.file_translate_glossary
+        if pib_story and pib_story.pib_stories.first():
+            instance.term_ministry_department = pib_story.pib_stories.first().ministry_department
             instance.save()
 
         return instance
