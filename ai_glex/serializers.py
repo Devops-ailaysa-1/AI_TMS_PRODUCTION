@@ -108,6 +108,8 @@ class GlossarySetupSerializer(ProjectQuickSetupSerializer):
                     "ministry_department": "This field is required when is_pib_glossary is true."
                 })
             ministry_department = get_object_or_404(MinistryName, uid=ministry_department_uid)
+            project.project_name = ministry_department.name
+            project.save()
             PibDepartmentsGlossary.objects.create(project=project, ministry_department=ministry_department)
         return project
 
