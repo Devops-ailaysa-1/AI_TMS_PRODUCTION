@@ -539,7 +539,7 @@ def gemini_text_to_speech(text_path,language,voice_gender):
     
     voice_prompt = AdaptiveSystemPrompt.objects.get(task_name="text_to_speech").prompt.format(language_name=language)
 
-    model = "gemini-2.5-pro-preview-tts"
+    model = "gemini-2.5-flash-preview-tts" #"gemini-2.5-pro-preview-tts"
 
     contents = [ types.Content(role="user",parts=[types.Part.from_text(text=voice_prompt+"\n\n"+"Text:\n"+text)])]
 
