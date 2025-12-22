@@ -1766,27 +1766,53 @@ def get_glossary_for_task(project, task):
 
 from ai_workspace.llm_client import LLMClient
 from ai_workspace.models import Task, TaskPibDetails, TrackSegmentsBatchStatus,TrackSegmentsBatchStatus, TaskNewsPIBMT
-
-
 import re
+from typing import List
 
-def html_to_list(text: str):
-    # 1. Extract full <p>...</p> blocks (multiline-safe)
-    paragraphs = re.findall(r"<p>(.*?)</p>", text, flags=re.DOTALL | re.IGNORECASE)
+def html_to_list(text: str, preserve_paragraphs: bool = False) -> List:
+    """
+    Extract text from PIB-style HTML.
 
-    results = []
+    preserve_paragraphs = False  -> flat list (default)
+    preserve_paragraphs = True   -> paragraph-wise grouped list
+    """
 
-    for para in paragraphs:
-        # 2. Split on <br>, <br/>, <br />
-        lines = re.split(r"<br\s*/?>", para, flags=re.IGNORECASE)
+    # Extract <p>...</p> safely (multiline)
+    paragraphs = re.findall(
+        r"<p>(.*?)</p>", text, flags=re.DOTALL | re.IGNORECASE
+    )
 
-        for line in lines:
-            # 3. Remove any leftover HTML tags
-            clean_line = re.sub(r"<.*?>", "", line).strip()
-            if clean_line:
-                results.append(clean_line)
+    if preserve_paragraphs:
+        # -------- Paragraph-preserving mode --------
+        output = []
 
-    return results
+        for para in paragraphs:
+            lines = re.split(r"<br\s*/?>", para, flags=re.IGNORECASE)
+            cleaned = []
+
+            for line in lines:
+                line = re.sub(r"<.*?>", "", line).strip()
+                if line:
+                    cleaned.append(line)
+
+            if cleaned:
+                output.append(cleaned)
+
+        return output
+
+    else:
+        # -------- Flat list mode --------
+        output = []
+
+        for para in paragraphs:
+            lines = re.split(r"<br\s*/?>", para, flags=re.IGNORECASE)
+
+            for line in lines:
+                line = re.sub(r"<.*?>", "", line).strip()
+                if line:
+                    output.append(line)
+
+        return output
 
 
 # def html_to_list(text):
