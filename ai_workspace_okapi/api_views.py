@@ -8,7 +8,7 @@ import json, logging,os,re,urllib.parse,xlsxwriter
 from json import JSONDecodeError
 from django.urls import reverse
 import requests
-from ai_auth.tasks import google_long_text_file_process_cel,pre_translate_update,mt_raw_update
+from ai_auth.tasks import google_long_text_file_process_cel,pre_translate_update,mt_raw_update,pib_mt_raw_update
 from ai_auth.tasks import record_api_usage
 from django.contrib.auth import settings
 from django.http import HttpResponse, JsonResponse
@@ -564,6 +564,7 @@ class SegmentsView(views.APIView, PageNumberPagination):
 
 
     def get(self, request, document_id):
+        
 
         document = self.get_object(document_id=document_id)
         task = Task.objects.get(document=document)
@@ -572,14 +573,14 @@ class SegmentsView(views.APIView, PageNumberPagination):
         merge_segments = MergeSegment.objects.filter(text_unit__document=document_id)
         split_segments = SplitSegment.objects.filter(text_unit__document=document_id)
         total_count = segments.filter(Q(target="") | Q(target=None)).count() + merge_segments.filter(Q(target="") | Q(target=None)).count() + split_segments.filter(Q(target="") | Q(target=None)).count()
-        
+        print("Total count of empty segments:", total_count)
         final_segments = list(chain(segments, merge_segments, split_segments))
         sorted_final_segments = sorted(final_segments, key=lambda pu:pu.id if ((type(pu) is Segment) or (type(pu) is MergeSegment)) else pu.segment_id)
         page_len = self.paginate_queryset(range(1, len(final_segments) + 1), request)
         page_segments = self.paginate_queryset(sorted_final_segments, request, view=self)
         
         if page_segments and task.job.project.get_mt_by_page == True and task.job.project.mt_enable == True:
-            mt_raw_update(task.id, page_segments) # to pretranslate segments in that page
+            pib_mt_raw_update(task.id, page_segments) # to pretranslate segments in that page
         
         segments_ser = SegmentSerializer(page_segments, many=True)
 
@@ -3299,12 +3300,13 @@ def check_source_words(user_input, task):
     if the terms are present then it will return source list and values list(sl_term,tl_term) 
     '''
 
-    from ai_glex.models import TermsModel, GlossarySelected
+    from ai_glex.models import TermsModel, GlossarySelected, PibDepartmentsGlossary
     from ai_qa.api_views import remove_tags
     proj = task.job.project
     user = proj.ai_user
     target_language = task.job.target_language
     source_language = task.job.source_language
+
     user_input = remove_tags(user_input)
     lang_code = source_language.locale_code
     glossary_selected = GlossarySelected.objects.filter(project = proj).values('glossary')
@@ -3312,6 +3314,16 @@ def check_source_words(user_input, task):
     queryset = TermsModel.objects.filter(glossary__in=glossary_selected).filter(job__target_language=target_language).\
               filter(tl_term__isnull=False).exclude(tl_term='') ### all the glossary words has been listed here for this task
     
+    if user.is_pib:
+        ministry_department =  task.proj_obj.pib_stories.last().ministry_department
+ 
+        pib_depart_gloss = TermsModel.objects.filter( term_ministry_department = ministry_department, job__target_language=target_language,
+                                  job__source_language = source_language).filter(tl_term__isnull=False).exclude(tl_term='')
+      
+    queryset = queryset | pib_depart_gloss
+ 
+    print("Total Glossary Terms for this task:",queryset.count())
+
 
     if user_input[-1] == ".":
         user_input = user_input[:-1]
@@ -3320,14 +3332,9 @@ def check_source_words(user_input, task):
 
     all_sorted_query = queryset.filter(matching_exact_queryset)
     all_sorted_query = all_sorted_query.distinct()
-
-    # if lang_code == "it":
-    #     terms_extrac_using_param = queryset.extra(where={"%s ilike ('%%' || sl_term  || '%%')"},params=[user_input]).distinct()#.values('sl_term','tl_term')
-    #     all_sorted_query = all_sorted_query.union(terms_extrac_using_param) ## Removing duplicates using union
-    
+ 
     selected_gloss_term_instances = term_model_source_translate(all_sorted_query, lang_code,target_language.locale_code, user) 
  
-
     return selected_gloss_term_instances, source_language, target_language
 
 def target_source_words(target_mt,task):

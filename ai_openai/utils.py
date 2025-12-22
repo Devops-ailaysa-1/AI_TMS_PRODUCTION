@@ -439,3 +439,39 @@ def antropic_generative_model(prompt):
 
 def brand_voice():
     pass
+
+import base64
+import os
+from google import genai
+from google.genai import types
+
+def replace_gloss_gemini(sentence,system_instruction):
+    from ai_workspace.schema import replaced_sentence_schema
+    client = genai.Client( api_key=GOOGLE_GEMINI_API )
+    model = "gemini-flash-latest"
+
+    contents = [
+        types.Content(
+            role="user",
+            parts=[
+                types.Part.from_text(text=sentence),
+            ],
+        ),
+    ]  
+    generate_content_config = types.GenerateContentConfig(thinking_config=types.ThinkingConfig(thinking_budget=100),
+                                                          system_instruction = [ types.Part.from_text(text= system_instruction)],
+                                                           response_mime_type="application/json",
+                                                          response_schema=replaced_sentence_schema)
+    
+    full_text = ""
+    for chunk in client.models.generate_content_stream(model=model, contents=contents, config=generate_content_config):
+        if chunk.text:
+            full_text+=chunk.text
+    try:
+        full_text = json.loads(full_text)['replaced_sentence']
+        return full_text
+    except:
+        print("Gemini Replace Glossary - JSON decode error")
+        full_text = full_text
+     
+        return None
