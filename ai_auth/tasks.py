@@ -985,11 +985,7 @@ def replace_mt_with_gloss(src, raw_mt, gloss, source_language, target_language):
         gloss_list = tamil_morph_prompt(src,raw_mt,gloss,tar_lang_id_to_check,src_lang,tar_lang)
 
     # replace_prompt = prompt_phrase.format(target_language = tar_lang, source_language = src_lang ,glossary_list = gloss_list)
-    replace_prompt = prompt_phrase.format(
-    target_language=tar_lang,
-    source_language=src_lang,
-    glossary_list=str(gloss_list)
-)
+    replace_prompt = prompt_phrase.format(target_language=tar_lang,source_language=src_lang,glossary_list=str(gloss_list))
      
     #extra_prompt = ExtraReplacePrompt.objects.filter(internal_prompt=internal_flow_instance,language=target_language)
 
@@ -1035,6 +1031,7 @@ def replace_with_gloss(src, raw_mt, task):
 
     if GlossarySelected.objects.filter(project=proj).exists() or \
         (Glossary.objects.filter(file_translate_glossary=proj).exists()) and not proj.ai_user.is_pib:
+        
         print("inside task replace_with_gloss")
 
         gloss, source_language, target_language = check_source_words(src, task)
@@ -1047,6 +1044,8 @@ def replace_with_gloss(src, raw_mt, task):
         gloss, source_language, target_language = check_source_words(src, task)
         if gloss:
             final_mt = replace_mt_with_gloss(src, raw_mt, gloss, source_language, target_language)
+        else:
+            print("no gloss found for pib user")
 
     return final_mt
     
@@ -1838,6 +1837,7 @@ def task_create_and_update_pib_news_detail(task_details_id, json_data, update=Fa
             )
             #short_trans ,_ = llm._handle_nebius( system_instruction=instruction, messages=text) 
             short_trans ,_ = llm._handle_vertex_ai_pib( system_instruction=instruction, messages=text) 
+
             mt = replace_with_gloss(text, short_trans, task)
             return mt
 
