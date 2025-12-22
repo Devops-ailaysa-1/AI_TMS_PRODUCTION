@@ -161,7 +161,8 @@ class LLMClient:
     def _handle_vertex_ai_pib(self, messages, system_instruction):
         print("Inside _handle_vertex_ai_pib method")
 
-        contents = [ types.Content( role="user", parts=[ types.Part.from_text(text=system_instruction+"\n\n"+messages)]  ) ]
+        contents = [ types.Content( role="user", 
+                                   parts=[ types.Part.from_text(text=system_instruction+"\n\ndo not miss any do not add any extra information other than what is asked only give the resultant translated sentence or paragraph or word do not give any acknowledgement."+"\n\n"+messages)]  ) ]
 
         #print("contents----->",contents)
      
@@ -538,7 +539,7 @@ def gemini_text_to_speech(text_path,language,voice_gender):
     
     voice_prompt = AdaptiveSystemPrompt.objects.get(task_name="text_to_speech").prompt.format(language_name=language)
 
-    model = "gemini-2.5-flash-preview-tts"
+    model = "gemini-2.5-pro-preview-tts"
 
     contents = [ types.Content(role="user",parts=[types.Part.from_text(text=voice_prompt+"\n\n"+"Text:\n"+text)])]
 
