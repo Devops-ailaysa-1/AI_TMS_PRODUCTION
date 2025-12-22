@@ -1771,6 +1771,7 @@ from ai_workspace.models import Task, TaskPibDetails, TrackSegmentsBatchStatus,T
 import re
  
 def html_to_list(text):
+    print("Input HTML:", text)
     clean = re.sub(r"<br\s*/?>", "<p></p>", text)
  
     parts = re.findall(r"<p>(.*?)</p>", clean)
@@ -1912,6 +1913,7 @@ def task_create_and_update_pib_news_detail(task_details_id, json_data, update=Fa
 
             elif key != "sub_headlines":
                 paragraphs = html_to_list(value)
+                print("PARAGRAPHS LENGTH:",len(paragraphs))
                 target_json[key] = translate_paragraphs(paragraphs)
 
         # -------- Save Results --------
