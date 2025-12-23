@@ -24,6 +24,7 @@ import subprocess
 import io
 import logging
 import deepl
+from ai_staff.models import Languages, LanguagesLocale
  
 logger = logging.getLogger('django')
 spring_host = os.environ.get("SPRING_HOST")
@@ -326,6 +327,7 @@ def lingvanex(source_string, source_lang_code, target_lang_code):
 
 def standard_project_create_and_update_pib_news_details_2(source_string,task):
     from ai_workspace.llm_client import is_numbers_or_punctuation, nebius_chat_validation
+    from ai_workspace.models import PIBSystemLanguagePrompts
     llm = LLMClient("nebius", settings.ADAPTIVE_TRANSLATE_LLM_MODEL_PIB, "")
     
     source_language = task.job.source_language.language
@@ -343,9 +345,15 @@ def standard_project_create_and_update_pib_news_details_2(source_string,task):
         res_sen, _ = llm._handle_vertex_ai_pib( messages = source_string, system_instruction = short_instruction )
          
     else:
-        stage1_prompt = AdaptiveSystemPrompt.objects.get( task_name="translation_pib_stage_1" ).prompt
-        formated_stage_1_prompt = stage1_prompt.format(source_language=source_language, target_language=target_language)
-        res_sen, _ = llm._handle_vertex_ai_pib( messages = source_string, system_instruction = formated_stage_1_prompt )
+        try:
+            language_prompt = PIBSystemLanguagePrompts.objects.get(language_name=target_language).system_prompt
+        except:
+            language_prompt = PIBSystemLanguagePrompts.objects.get(language_name='Others').system_prompt
+            language_prompt = language_prompt.format(source_language=source_language, target_language=target_language)
+
+
+        # stage1_prompt = AdaptiveSystemPrompt.objects.get( task_name="translation_pib_stage_1" ).prompt
+        res_sen, _ = llm._handle_vertex_ai_pib( messages = source_string, system_instruction = language_prompt)
  
     return res_sen
                      
@@ -423,6 +431,7 @@ def get_translation(mt_engine_id, source_string, source_lang_code,   target_lang
         translate = lingvanex(source_string, source_lang_code, target_lang_code)
     
     elif mt_engine_id == 5:
+        from ai_workspace.models import PIBSystemLanguagePrompts
         if user and user.is_enterprise and user.user_enterprise.subscription_name == 'Enterprise - PIB':
             # PIB_system_prompt = AdaptiveSystemPrompt.objects.filter(task_name="translation_pib")
             #stage_1_prompt_obj = AdaptiveSystemPrompt.objects.filter(task_name="translation_pib_stage_1")
@@ -431,7 +440,7 @@ def get_translation(mt_engine_id, source_string, source_lang_code,   target_lang
             record_api_usage.apply_async(("Ailaysa","Machine Translation",uid,email,len(source_string)), queue='low-priority')
             #translate = standard_project_create_and_update_pib_news_details(user,task,source_string, source_lang_code, target_lang_code, stage_1_prompt)
             translate = standard_project_create_and_update_pib_news_details_2(source_string = source_string,task=task)
-
+                
     if mt_called == True and from_open_ai == None:
         if user:
             debit_status, status_code = UpdateTaskCreditStatus.update_credits(user, cc)

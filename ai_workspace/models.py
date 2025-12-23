@@ -1974,6 +1974,7 @@ class TaskPibDetails(models.Model):
     target_json = models.JSONField(blank=True, null=True)
     status = models.CharField(max_length=20, choices=PibTranslateStatusChoices.choices, default=PibTranslateStatusChoices.yet_to_start, null=False, blank=False)
     celery_task_id = models.CharField(max_length=255,null=True,blank=True,help_text="Celery async task ID")
+    error_status_str = models.TextField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True,blank=True, null=True)
     updated_at = models.DateTimeField(auto_now=True,blank=True, null=True)
 
