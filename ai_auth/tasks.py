@@ -1872,6 +1872,8 @@ def task_create_and_update_pib_news_detail(task_details_id, json_data, update=Fa
             language_prompt = PIBSystemLanguagePrompts.objects.get(language_name=target_language).system_prompt
         except:
             language_prompt = PIBSystemLanguagePrompts.objects.get(language_name='Others').system_prompt
+            language_prompt = language_prompt.format(source_language=source_language, target_language=target_language)
+            print(language_prompt, "Others language prompt")
 
 
         #style_prompt = AdaptiveSystemPrompt.objects.get( task_name="translation_pib_style").prompt.format(target_language=target_language)
