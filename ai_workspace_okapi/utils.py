@@ -327,6 +327,7 @@ def lingvanex(source_string, source_lang_code, target_lang_code):
 
 def standard_project_create_and_update_pib_news_details_2(source_string,task):
     from ai_workspace.llm_client import is_numbers_or_punctuation, nebius_chat_validation
+    from ai_workspace.models import PIBSystemLanguagePrompts
     llm = LLMClient("nebius", settings.ADAPTIVE_TRANSLATE_LLM_MODEL_PIB, "")
     
     source_language = task.job.source_language.language
@@ -344,8 +345,13 @@ def standard_project_create_and_update_pib_news_details_2(source_string,task):
         res_sen, _ = llm._handle_vertex_ai_pib( messages = source_string, system_instruction = short_instruction )
          
     else:
-        stage1_prompt = AdaptiveSystemPrompt.objects.get( task_name="translation_pib_stage_1" ).prompt
-        formated_stage_1_prompt = stage1_prompt.format(source_language=source_language, target_language=target_language)
+        try:
+            language_prompt = PIBSystemLanguagePrompts.objects.get(language_name=target_language).system_prompt
+        except:
+            language_prompt = PIBSystemLanguagePrompts.objects.get(language_name='Others').system_prompt
+
+        # stage1_prompt = AdaptiveSystemPrompt.objects.get( task_name="translation_pib_stage_1" ).prompt
+        formated_stage_1_prompt = language_prompt.format(source_language=source_language, target_language=target_language)
         res_sen, _ = llm._handle_vertex_ai_pib( messages = source_string, system_instruction = formated_stage_1_prompt )
  
     return res_sen
@@ -430,16 +436,9 @@ def get_translation(mt_engine_id, source_string, source_lang_code,   target_lang
             #stage_1_prompt_obj = AdaptiveSystemPrompt.objects.filter(task_name="translation_pib_stage_1")
             # stage_1_prompt_obj = stage_1_prompt_obj.filter(stages="pib_stage_1")
             #stage_1_prompt = stage_1_prompt_obj[0] if stage_1_prompt_obj.exists() else None
-            get_language = LanguagesLocale.objects.get(locale_code=target_lang_code).language.language
-            print(get_language, "this is get_language")
-            if PIBSystemLanguagePrompts.objects.filter(language_name=get_language).exists() and source_lang_code in ['en', 'hi']:
-                record_api_usage.apply_async(("Ailaysa","Machine Translation",uid,email,len(source_string)), queue='low-priority')
-                #translate = standard_project_create_and_update_pib_news_details(user,task,source_string, source_lang_code, target_lang_code, stage_1_prompt)
-                translate = standard_project_create_and_update_pib_news_details_2(source_string = source_string,task=task)
-            else:
-                record_api_usage.apply_async(("GCP","Machine Translation",uid,email,len(source_string)), queue='low-priority')
-                translate = client.translate(source_string,target_language=target_lang_code,source_language=source_lang_code,
-                                        format_=format_).get("translatedText")
+            record_api_usage.apply_async(("Ailaysa","Machine Translation",uid,email,len(source_string)), queue='low-priority')
+            #translate = standard_project_create_and_update_pib_news_details(user,task,source_string, source_lang_code, target_lang_code, stage_1_prompt)
+            translate = standard_project_create_and_update_pib_news_details_2(source_string = source_string,task=task)
                 
     if mt_called == True and from_open_ai == None:
         if user:
