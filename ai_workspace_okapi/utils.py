@@ -349,10 +349,11 @@ def standard_project_create_and_update_pib_news_details_2(source_string,task):
             language_prompt = PIBSystemLanguagePrompts.objects.get(language_name=target_language).system_prompt
         except:
             language_prompt = PIBSystemLanguagePrompts.objects.get(language_name='Others').system_prompt
+            language_prompt = language_prompt.format(source_language=source_language, target_language=target_language)
+
 
         # stage1_prompt = AdaptiveSystemPrompt.objects.get( task_name="translation_pib_stage_1" ).prompt
-        formated_stage_1_prompt = language_prompt.format(source_language=source_language, target_language=target_language)
-        res_sen, _ = llm._handle_vertex_ai_pib( messages = source_string, system_instruction = formated_stage_1_prompt )
+        res_sen, _ = llm._handle_vertex_ai_pib( messages = source_string, system_instruction = language_prompt)
  
     return res_sen
                      
