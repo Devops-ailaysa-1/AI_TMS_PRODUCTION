@@ -1985,6 +1985,7 @@ def task_create_and_update_pib_news_detail(task_details_id, json_data, update=Fa
 
     except Exception as e:
         task_pib.status = PibTranslateStatusChoices.failed
+        task_pib.error_status_str = str(e)
         task_pib.save()
         logger.exception("Error in PIB translation task",str(e))
 
