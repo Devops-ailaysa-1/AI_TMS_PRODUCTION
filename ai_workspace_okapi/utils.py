@@ -24,6 +24,8 @@ import subprocess
 import io
 import logging
 import deepl
+from ai_staff.models import Languages, LanguagesLocale
+from ai_workspace.models import PIBSystemLanguagePrompts
  
 logger = logging.getLogger('django')
 spring_host = os.environ.get("SPRING_HOST")
@@ -428,10 +430,17 @@ def get_translation(mt_engine_id, source_string, source_lang_code,   target_lang
             #stage_1_prompt_obj = AdaptiveSystemPrompt.objects.filter(task_name="translation_pib_stage_1")
             # stage_1_prompt_obj = stage_1_prompt_obj.filter(stages="pib_stage_1")
             #stage_1_prompt = stage_1_prompt_obj[0] if stage_1_prompt_obj.exists() else None
-            record_api_usage.apply_async(("Ailaysa","Machine Translation",uid,email,len(source_string)), queue='low-priority')
-            #translate = standard_project_create_and_update_pib_news_details(user,task,source_string, source_lang_code, target_lang_code, stage_1_prompt)
-            translate = standard_project_create_and_update_pib_news_details_2(source_string = source_string,task=task)
-
+            get_language = LanguagesLocale.objects.get(locale_code=target_lang_code).language.language
+            print(get_language, "this is get_language")
+            if PIBSystemLanguagePrompts.objects.filter(language_name=get_language).exits() and source_lang_code in ['en', 'hi']:
+                record_api_usage.apply_async(("Ailaysa","Machine Translation",uid,email,len(source_string)), queue='low-priority')
+                #translate = standard_project_create_and_update_pib_news_details(user,task,source_string, source_lang_code, target_lang_code, stage_1_prompt)
+                translate = standard_project_create_and_update_pib_news_details_2(source_string = source_string,task=task)
+            else:
+                record_api_usage.apply_async(("GCP","Machine Translation",uid,email,len(source_string)), queue='low-priority')
+                translate = client.translate(source_string,target_language=target_lang_code,source_language=source_lang_code,
+                                        format_=format_).get("translatedText")
+                
     if mt_called == True and from_open_ai == None:
         if user:
             debit_status, status_code = UpdateTaskCreditStatus.update_credits(user, cc)
