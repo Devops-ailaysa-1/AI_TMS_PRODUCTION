@@ -25,7 +25,6 @@ import io
 import logging
 import deepl
 from ai_staff.models import Languages, LanguagesLocale
-from ai_workspace.models import PIBSystemLanguagePrompts
  
 logger = logging.getLogger('django')
 spring_host = os.environ.get("SPRING_HOST")
@@ -425,6 +424,7 @@ def get_translation(mt_engine_id, source_string, source_lang_code,   target_lang
         translate = lingvanex(source_string, source_lang_code, target_lang_code)
     
     elif mt_engine_id == 5:
+        from ai_workspace.models import PIBSystemLanguagePrompts
         if user and user.is_enterprise and user.user_enterprise.subscription_name == 'Enterprise - PIB':
             # PIB_system_prompt = AdaptiveSystemPrompt.objects.filter(task_name="translation_pib")
             #stage_1_prompt_obj = AdaptiveSystemPrompt.objects.filter(task_name="translation_pib_stage_1")
