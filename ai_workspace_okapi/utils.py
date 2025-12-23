@@ -340,15 +340,12 @@ def standard_project_create_and_update_pib_news_details_2(source_string,task):
                 f"Do not ask for clarification even if the input is short."
             )
     if len(source_string.split()) <= 3:
-        res_sen, _ = llm._handle_nebius( messages = source_string, system_instruction = short_instruction )
+        res_sen, _ = llm._handle_vertex_ai_pib( messages = source_string, system_instruction = short_instruction )
          
     else:
         stage1_prompt = AdaptiveSystemPrompt.objects.get( task_name="translation_pib_stage_1" ).prompt
         formated_stage_1_prompt = stage1_prompt.format(source_language=source_language, target_language=target_language)
-        res_sen, _ = llm._handle_nebius( messages = source_string, system_instruction = formated_stage_1_prompt )
-        
-    #stage2_prompt = AdaptiveSystemPrompt.objects.get(  task_name="translation_pib_stage_2" ).prompt
-    #res_sen = nebius_chat_validation( system_prompt=stage2_prompt.format( source_language=source_language, target_language=target_language)+"\nsource_sentence: "+source_string , message=res_sen )
+        res_sen, _ = llm._handle_vertex_ai_pib( messages = source_string, system_instruction = formated_stage_1_prompt )
  
     return res_sen
                      
@@ -428,9 +425,9 @@ def get_translation(mt_engine_id, source_string, source_lang_code,   target_lang
     elif mt_engine_id == 5:
         if user and user.is_enterprise and user.user_enterprise.subscription_name == 'Enterprise - PIB':
             # PIB_system_prompt = AdaptiveSystemPrompt.objects.filter(task_name="translation_pib")
-            stage_1_prompt_obj = AdaptiveSystemPrompt.objects.filter(task_name="translation_pib_stage_1")
+            #stage_1_prompt_obj = AdaptiveSystemPrompt.objects.filter(task_name="translation_pib_stage_1")
             # stage_1_prompt_obj = stage_1_prompt_obj.filter(stages="pib_stage_1")
-            stage_1_prompt = stage_1_prompt_obj[0] if stage_1_prompt_obj.exists() else None
+            #stage_1_prompt = stage_1_prompt_obj[0] if stage_1_prompt_obj.exists() else None
             record_api_usage.apply_async(("Ailaysa","Machine Translation",uid,email,len(source_string)), queue='low-priority')
             #translate = standard_project_create_and_update_pib_news_details(user,task,source_string, source_lang_code, target_lang_code, stage_1_prompt)
             translate = standard_project_create_and_update_pib_news_details_2(source_string = source_string,task=task)

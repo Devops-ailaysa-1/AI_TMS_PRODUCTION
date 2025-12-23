@@ -913,9 +913,63 @@ def tamil_morph_prompt(src_seg ,tar_seg, gloss_list,lang_code,src_lang,tar_lang)
     return terms_trans_dict
 
 
+# def replace_mt_with_gloss(src, raw_mt, gloss, source_language, target_language):
+#     from ai_staff.models import LanguageGrammarPrompt
+#     from ai_openai.utils import gemini_model_generative 
+#     from ai_staff.models import ExtraReplacePrompt
+#     tar_lang_id = [77] #38,
+#     src_lang = source_language.language
+#     tar_lang = target_language.language
+#     tar_lang_id_to_check = target_language.id
+#     internal_flow_instance = InternalFlowPrompts.objects.get(name='replace_mt_with_gloss')
+#     prompt_phrase = internal_flow_instance.prompt_phrase
+
+#     gloss_list = gloss_prompt(gloss)
+
+#     if tar_lang_id_to_check in tar_lang_id:
+#         gloss_list = tamil_morph_prompt(src,raw_mt,gloss,tar_lang_id_to_check,src_lang,tar_lang)
+
+#     # replace_prompt = prompt_phrase.format(tar_lang, src_lang, src,  tar_lang, raw_mt,gloss_list, tar_lang)
+#     replace_prompt = prompt_phrase.format(target_language = tar_lang, source_language = src_lang, source_sentence = src, target_sentence = raw_mt,
+#                                           glossary_list = str(gloss_list))
+    
+#     #print("replace_prompt",replace_prompt)
+    
+    
+#     extra_prompt = ExtraReplacePrompt.objects.filter(internal_prompt=internal_flow_instance,language=target_language)
+
+#     if extra_prompt:
+#         replace_prompt = replace_prompt + extra_prompt.last().prompt
+#     completion = openai.ChatCompletion.create(model=OPEN_AI_GPT_MODEL_REPLACE,messages=[{"role": "user", 
+#                                                                                             "content": replace_prompt}])    
+#     res = completion["choices"][0]["message"]["content"]
+#     lang_gram_prompt = LanguageGrammarPrompt.objects.filter(language=target_language)
+#     if lang_gram_prompt:
+#         tamil_morph_result = ""
+#         lang_gram_prompt = lang_gram_prompt.last() ### only for tamil language
+#         if tar_lang_id_to_check  == 77: # tamil id 
+#             lang_code = source_language.locale_code
+#             tamil_morph_result = tamil_morph_prompt(src,raw_mt,gloss,lang_code,src_lang,tar_lang)
+#         res = gemini_model_generative(lang_gram_prompt.prompt.format(raw_mt,str(tamil_morph_result),res)) #src_lang,src,raw_mt ,gloss, 
+#         #print('res1',res)
+        
+#         # Credit calculation
+
+#         # prompt_usage = completion['usage']
+#         # total_token = prompt_usage['total_tokens']
+#         # consumed_credits = get_consumable_credits_for_openai_text_generator(total_token)
+#         # debit_status, status_code = UpdateTaskCreditStatus.update_credits(user, consumed_credits)
+
+#     # except:
+#     #     logger.error("error in process ing adaptive prompt")
+#     #     res = raw_mt
+#     return res 
+
+
 def replace_mt_with_gloss(src, raw_mt, gloss, source_language, target_language):
+    print("replace_mt_with_gloss")
     from ai_staff.models import LanguageGrammarPrompt
-    from ai_openai.utils import gemini_model_generative 
+    from ai_openai.utils import gemini_model_generative, replace_gloss_gemini 
     from ai_staff.models import ExtraReplacePrompt
     tar_lang_id = [77] #38,
     src_lang = source_language.language
@@ -923,47 +977,41 @@ def replace_mt_with_gloss(src, raw_mt, gloss, source_language, target_language):
     tar_lang_id_to_check = target_language.id
     internal_flow_instance = InternalFlowPrompts.objects.get(name='replace_mt_with_gloss')
     prompt_phrase = internal_flow_instance.prompt_phrase
+    
 
     gloss_list = gloss_prompt(gloss)
 
     if tar_lang_id_to_check in tar_lang_id:
         gloss_list = tamil_morph_prompt(src,raw_mt,gloss,tar_lang_id_to_check,src_lang,tar_lang)
 
-    # replace_prompt = prompt_phrase.format(tar_lang, src_lang, src,  tar_lang, raw_mt,gloss_list, tar_lang)
-    replace_prompt = prompt_phrase.format(target_language = tar_lang, source_language = src_lang, source_sentence = src, target_sentence = raw_mt,
-                                          glossary_list = str(gloss_list))
-    
-    #print("replace_prompt",replace_prompt)
-    
-    
-    extra_prompt = ExtraReplacePrompt.objects.filter(internal_prompt=internal_flow_instance,language=target_language)
+    # replace_prompt = prompt_phrase.format(target_language = tar_lang, source_language = src_lang ,glossary_list = gloss_list)
+    replace_prompt = prompt_phrase.format(target_language=tar_lang,source_language=src_lang,glossary_list=str(gloss_list))
+     
+    #extra_prompt = ExtraReplacePrompt.objects.filter(internal_prompt=internal_flow_instance,language=target_language)
 
-    if extra_prompt:
-        replace_prompt = replace_prompt + extra_prompt.last().prompt
-    completion = openai.ChatCompletion.create(model=OPEN_AI_GPT_MODEL_REPLACE,messages=[{"role": "user", 
-                                                                                            "content": replace_prompt}])    
-    res = completion["choices"][0]["message"]["content"]
-    lang_gram_prompt = LanguageGrammarPrompt.objects.filter(language=target_language)
-    if lang_gram_prompt:
-        tamil_morph_result = ""
-        lang_gram_prompt = lang_gram_prompt.last() ### only for tamil language
-        if tar_lang_id_to_check  == 77: # tamil id 
-            lang_code = source_language.locale_code
-            tamil_morph_result = tamil_morph_prompt(src,raw_mt,gloss,lang_code,src_lang,tar_lang)
-        res = gemini_model_generative(lang_gram_prompt.prompt.format(raw_mt,str(tamil_morph_result),res)) #src_lang,src,raw_mt ,gloss, 
-        #print('res1',res)
-        
-        # Credit calculation
+    #if extra_prompt:
+    #    replace_prompt = replace_prompt + extra_prompt.last().prompt
+                        
+    sentence = f"""Source {source_language}:\n{src}\n\nTranslated {tar_lang}: {raw_mt} """   
+    res = replace_gloss_gemini(sentence=sentence,system_instruction=replace_prompt) 
+    if res:
+        return res
+    else:
+        print("returning raw_mt error in gloss replacement")
+        return raw_mt
+     
+    # lang_gram_prompt = LanguageGrammarPrompt.objects.filter(language=target_language)
+    # if lang_gram_prompt:
+    #     tamil_morph_result = ""
+    #     lang_gram_prompt = lang_gram_prompt.last() ### only for tamil language
+    #     if tar_lang_id_to_check  == 77: # tamil id 
+    #         lang_code = source_language.locale_code
+    #         tamil_morph_result = tamil_morph_prompt(src,raw_mt,gloss,lang_code,src_lang,tar_lang)
+    #     res = gemini_model_generative(lang_gram_prompt.prompt.format(raw_mt,str(tamil_morph_result),res)) 
+    # else:
+ 
+    #     return res 
 
-        # prompt_usage = completion['usage']
-        # total_token = prompt_usage['total_tokens']
-        # consumed_credits = get_consumable_credits_for_openai_text_generator(total_token)
-        # debit_status, status_code = UpdateTaskCreditStatus.update_credits(user, consumed_credits)
-
-    # except:
-    #     logger.error("error in process ing adaptive prompt")
-    #     res = raw_mt
-    return res 
 
 
 
@@ -974,6 +1022,7 @@ def replace_with_gloss(src, raw_mt, task):
 
     final_mt = raw_mt
     proj = task.job.project
+    
 
     # if GlossarySelected.objects.filter(project=proj, glossary__project__project_type_id=10).exists():
     
@@ -981,12 +1030,23 @@ def replace_with_gloss(src, raw_mt, task):
     # or if a glossary is created on the fly
 
     if GlossarySelected.objects.filter(project=proj).exists() or \
-        (Glossary.objects.filter(file_translate_glossary=proj).exists()):
+        (Glossary.objects.filter(file_translate_glossary=proj).exists()) and not proj.ai_user.is_pib:
+        
+        print("inside task replace_with_gloss")
 
         gloss, source_language, target_language = check_source_words(src, task)
 
         if gloss:
             final_mt = replace_mt_with_gloss(src, raw_mt, gloss, source_language, target_language)
+    
+    elif proj.ai_user.is_pib:
+        print("inside task replace_with_gloss___pib")
+        gloss, source_language, target_language = check_source_words(src, task)
+        if gloss:
+            final_mt = replace_mt_with_gloss(src, raw_mt, gloss, source_language, target_language)
+        else:
+            print("no gloss found for pib user")
+
     return final_mt
     
 
@@ -1706,19 +1766,72 @@ def get_glossary_for_task(project, task):
 
 from ai_workspace.llm_client import LLMClient
 from ai_workspace.models import Task, TaskPibDetails, TrackSegmentsBatchStatus,TrackSegmentsBatchStatus, TaskNewsPIBMT
-
-
 import re
+from typing import List
  
-def html_to_list(text):
-    clean = re.sub(r"<br\s*/?>", "<p></p>", text)
- 
-    parts = re.findall(r"<p>(.*?)</p>", clean)
-    if parts:
-    
-        return parts
+
+def html_to_list(text: str, preserve_paragraphs: bool = False) -> List:
+    """
+    Extract text from PIB-style HTML.
+
+    preserve_paragraphs = False  -> flat list (default)
+    preserve_paragraphs = True   -> paragraph-wise grouped list
+    """
+
+    # Extract <p>...</p> safely (multiline)
+    paragraphs = re.findall(
+        r"<p>(.*?)</p>", text, flags=re.DOTALL | re.IGNORECASE
+    )
+
+    if preserve_paragraphs:
+        # -------- Paragraph-preserving mode --------
+        output = []
+
+        for para in paragraphs:
+            lines = re.split(r"<br\s*/?>", para, flags=re.IGNORECASE)
+            cleaned = []
+
+            for line in lines:
+                line = re.sub(r"<.*?>", "", line).strip()
+                if line:
+                    cleaned.append(line)
+
+            if cleaned:
+                output.append(cleaned)
+        if not output:
+            return [text]
+        else:
+            return output
+
     else:
-        return [text]
+        # -------- Flat list mode --------
+        output = []
+
+        for para in paragraphs:
+            lines = re.split(r"<br\s*/?>", para, flags=re.IGNORECASE)
+
+            for line in lines:
+                line = re.sub(r"<.*?>", "", line).strip()
+                if line:
+                    output.append(line)
+        if not output:
+            return [text]
+        else:
+            return output
+
+        return output
+
+
+# def html_to_list(text):
+#     print("Input HTML:", text)
+#     clean = re.sub(r"<br\s*/?>", "<p></p>", text)
+ 
+#     parts = re.findall(r"<p>(.*?)</p>", clean)
+#     if parts:
+    
+#         return parts
+#     else:
+#         return [text]
 
  
 def text_to_html(text: str) -> str:
@@ -1744,20 +1857,24 @@ def text_to_html(text: str) -> str:
 @task(queue="high-priority")
 def task_create_and_update_pib_news_detail(task_details_id, json_data, update=False):
     from ai_staff.models import AdaptiveSystemPrompt
+    from ai_workspace.models import PIBSystemLanguagePrompts
 
     task_pib = TaskPibDetails.objects.get(uid=task_details_id)
+    task = task_pib.task
 
     try:
         llm = LLMClient("nebius", settings.ADAPTIVE_TRANSLATE_LLM_MODEL_PIB, "")
 
-        source_language = task_pib.task.job.source_language.language
-        target_language = task_pib.task.job.target_language.language
+        source_language = task.job.source_language.language
+        target_language = task.job.target_language.language
+
+        language_prompt = PIBSystemLanguagePrompts.objects.get(language_name=target_language).system_prompt
 
         #style_prompt = AdaptiveSystemPrompt.objects.get( task_name="translation_pib_style").prompt.format(target_language=target_language)
 
-        stage1_prompt = AdaptiveSystemPrompt.objects.get( task_name="translation_pib_stage_1" ).prompt
+        stage1_prompt = AdaptiveSystemPrompt.objects.get( task_name="translation_pib_stage_1").prompt
 
-        stage2_prompt = AdaptiveSystemPrompt.objects.get(  task_name="translation_pib_stage_2" ).prompt
+        stage2_prompt = AdaptiveSystemPrompt.objects.get(  task_name="translation_pib_stage_2").prompt
 
         # -------- Style Guidance --------
         #style_guidance, _ = llm._handle_nebius( messages=json_data["story"], system_instruction=style_prompt,)
@@ -1771,32 +1888,43 @@ def task_create_and_update_pib_news_detail(task_details_id, json_data, update=Fa
                 f"Always output ONLY the translation. for media domain and use media terminology with that target language. "
                 f"Do not ask for clarification even if the input is short."
             )
-            short_trans ,_ = llm._handle_nebius( system_instruction=instruction, messages=text) 
-            return short_trans
+            #short_trans ,_ = llm._handle_nebius( system_instruction=instruction, messages=text) 
+            short_trans ,_ = llm._handle_vertex_ai_pib( system_instruction=instruction, messages=text) 
 
-        def translate_long(text, prev_text=None): #style_prompt=style_guidance,
-            first_pass, _ = llm._handle_nebius(
-                system_instruction=stage1_prompt.format(source_language=source_language,target_language=target_language,  
-                ),
-                messages=text,
-            )
+            mt = replace_with_gloss(text, short_trans, task)
+            return mt
+
+        # def translate_long(text, prev_text=None): 
+        #     first_pass, _ = llm._handle_nebius(system_instruction=stage1_prompt.format(source_language=source_language,target_language=target_language),
+        #         messages=text)
+
+        #     refinement_input = (
+        #         f"previous_paragraph: {prev_text}\n\n"
+        #         f"source_text: {text}\n\n"
+        #         f"target_text: {first_pass}"
+        #         if prev_text
+        #         else f"source_text: {text}\n\ntarget_text: {first_pass}"
+        #     )
+
+        #     final_text, _ = llm._handle_nebius(system_instruction=stage2_prompt.format(source_language=source_language,target_language=target_language),
+        #         messages=refinement_input,
+        #     )
+        #     return final_text
+        def translate_long_vertex_pib(text, prev_text=None,prev_translation=None): 
+
 
             refinement_input = (
                 f"previous_paragraph: {prev_text}\n\n"
+                f"previous_paragraph_translation: {prev_translation}\n\n"
                 f"source_text: {text}\n\n"
-                f"target_text: {first_pass}"
+                #f"target_text: {first_pass}"
                 if prev_text
-                else f"source_text: {text}\n\ntarget_text: {first_pass}"
+                else f"source_text: {text}"#\n\ntarget_text: {first_pass}
             )
-
-            final_text, _ = llm._handle_nebius(
-                system_instruction=stage2_prompt.format(
-                    source_language=source_language,
-                    target_language=target_language,
-                ),
-                messages=refinement_input,
-            )
-            return final_text
+            first_pass, _ = llm._handle_vertex_ai_pib(system_instruction= language_prompt,messages=refinement_input)
+            mt = replace_with_gloss(text, first_pass, task)
+ 
+            return mt
 
         def translate_paragraphs(paragraphs):
             results = []
@@ -1809,7 +1937,10 @@ def task_create_and_update_pib_news_detail(task_details_id, json_data, update=Fa
                     results.append(translate_short(para))
                 else:
                     prev_para = paragraphs[idx - 1] if idx > 0 else None
-                    results.append(translate_long(para, prev_para))
+                    prev_translation = results[idx - 1] if idx > 0 else None
+                    # print("-------->",prev_para)
+                    # print("-------->",prev_translation)
+                    results.append(translate_long_vertex_pib(para, prev_para,prev_translation))
             return "".join(f"<p>{p}</p>" for p in results)
 
         # -------- Process JSON --------
@@ -1834,6 +1965,7 @@ def task_create_and_update_pib_news_detail(task_details_id, json_data, update=Fa
 
             elif key != "sub_headlines":
                 paragraphs = html_to_list(value)
+                print("PARAGRAPHS LENGTH:",len(paragraphs))
                 target_json[key] = translate_paragraphs(paragraphs)
 
         # -------- Save Results --------
@@ -2003,6 +2135,203 @@ def pib_get_consumable_credits(doc, segment_id,split_segment_intances, seg=None)
         else:
             split_seg_source = split_segment_intances.objects.filter(id=segment_id).first().source
             return MT_RawAndTM_View.get_word_count(split_seg_source, doc)
+
+
+
+
+
+
+from concurrent.futures import ThreadPoolExecutor, as_completed
+import re
+from itertools import chain
+from django.db import transaction
+from django.db.models import Q
+
+
+@task(queue="high-priority")
+def pib_page_by_page_mt_raw_update(task_id, segments):
+
+    from ai_workspace.models import Task, TaskAssign
+    from ai_workspace_okapi.models import (
+        Segment, MergeSegment, SplitSegment,
+        TranslationStatus, MT_RawTranslation, MtRawSplitSegment
+    )
+    from ai_workspace_okapi.api_views import MT_RawAndTM_View, get_tags
+
+    task = Task.objects.get(id=task_id)
+    user = task.job.project.ai_user
+    mt_engine = task.job.project.mt_engine_id
+    isAdaptiveTranslation = task.job.project.isAdaptiveTranslation
+
+    MTonlytaskCeleryStatus.objects.create(
+        task_id=task_id,
+        task_name="mt_raw_update",
+        status=1,
+        celery_task_id=mt_raw_update.request.id,
+    )
+
+    # ----------------------------
+    # Segment collection
+    # ----------------------------
+    if segments is None:
+        base_segments = task.document.segments_for_find_and_replace
+        merge_segments = MergeSegment.objects.filter(text_unit__document=task.document)
+        split_segments = SplitSegment.objects.filter(text_unit__document=task.document)
+        final_segments = list(chain(base_segments, merge_segments, split_segments))
+    else:
+        final_segments = segments
+
+    # ----------------------------
+    # Helpers
+    # ----------------------------
+    def get_existing_mt(seg):
+        try:
+            if isinstance(seg, Segment):
+                return seg.seg_mt_raw
+            if isinstance(seg, MergeSegment):
+                return seg.segments.first().seg_mt_raw
+            if isinstance(seg, SplitSegment):
+                return (
+                    seg.mt_raw_split_segment.first().mt_raw
+                    if seg.mt_raw_split_segment.exists()
+                    else None
+                )
+        except Exception:
+            return None
+
+    def translate_segment(seg):
+        """
+        Runs inside thread
+        Returns dict or None
+        """
+        mt_raw = get_existing_mt(seg)
+        if mt_raw:
+            return None
+
+        if not seg.source:
+            return None
+
+        consumable_credits = MT_RawAndTM_View.get_consumable_credits(
+            task.document, seg.id, None
+        )
+        if user.credit_balance["total_left"] <= consumable_credits:
+            raise RuntimeError("Insufficient Credits")
+
+        raw_mt = get_translation(
+            mt_engine,
+            seg.source,
+            task.document.source_language_code,
+            task.document.target_language_code,
+            user_id=task.owner_pk,
+            cc=consumable_credits,
+            task=task,
+        )
+
+        # mt = (
+        #     replace_with_gloss(seg.source, raw_mt, task)
+        #     if isAdaptiveTranslation
+        #     else raw_mt
+        # )
+        mt = replace_with_gloss(seg.source, raw_mt, task)
+
+        tags = get_tags(seg)
+        final_mt = mt + tags if tags else mt
+
+        return {
+            "seg": seg,
+            "mt": final_mt,
+            "mt_only": raw_mt,
+        }
+
+    # ----------------------------
+    # ThreadPool Execution
+    # ----------------------------
+    results = []
+    errors = []
+
+    with ThreadPoolExecutor(max_workers=8) as executor:
+        futures = [executor.submit(translate_segment, seg) for seg in final_segments]
+
+        for future in as_completed(futures):
+            try:
+                res = future.result()
+                if res:
+                    results.append(res)
+            except Exception as e:
+                errors.append(str(e))
+
+    if errors:
+        logger.error(errors)
+
+    # ----------------------------
+    # Prepare bulk updates
+    # ----------------------------
+    seg_updates, merge_updates, split_updates = [], [], []
+    mt_segments, mt_split_segments = [], []
+
+    translated_status = TranslationStatus.objects.get(status_id=103).id
+
+    for item in results:
+        seg = item["seg"]
+        seg.target = item["mt"]
+        seg.temp_target = item["mt"]
+        seg.status_id = translated_status
+
+        if isinstance(seg, Segment):
+            seg_updates.append(seg)
+            mt_segments.append(item)
+        elif isinstance(seg, MergeSegment):
+            merge_updates.append(seg)
+            mt_segments.append(item)
+        elif isinstance(seg, SplitSegment):
+            split_updates.append(seg)
+            mt_split_segments.append(item)
+
+    # ----------------------------
+    # Bulk DB operations
+    # ----------------------------
+    with transaction.atomic():
+        Segment.objects.bulk_update(seg_updates, ["target", "temp_target", "status_id"])
+        MergeSegment.objects.bulk_update(
+            merge_updates, ["target", "temp_target", "status_id"]
+        )
+        SplitSegment.objects.bulk_update(
+            split_updates, ["target", "temp_target", "status_id"]
+        )
+
+        MT_RawTranslation.objects.bulk_create(
+            [
+                MT_RawTranslation(
+                    mt_raw=re.sub(r"<[^>]+>", "", i["mt"]),
+                    mt_only=re.sub(r"<[^>]+>", "", i["mt_only"]),
+                    mt_engine_id=mt_engine,
+                    task_mt_engine_id=mt_engine,
+                    segment_id=i["seg"].id,
+                )
+                for i in mt_segments
+            ],
+            ignore_conflicts=True,
+        )
+
+        MtRawSplitSegment.objects.bulk_create(
+            [
+                MtRawSplitSegment(
+                    mt_raw=re.sub(r"<[^>]+>", "", i["mt"]),
+                    mt_only=re.sub(r"<[^>]+>", "", i["mt_only"]),
+                    split_segment_id=i["seg"].id,
+                )
+                for i in mt_split_segments
+            ],
+            ignore_conflicts=True,
+        )
+
+    logger.info("mt_raw_update completed successfully")
+
+
+
+
+
+
 
 @task(queue='high-priority')
 def pib_mt_raw_update(task_id):

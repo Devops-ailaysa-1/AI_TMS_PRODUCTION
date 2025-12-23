@@ -437,6 +437,11 @@ class Files_Jobs_List(APIView):
             individual_gloss_project_id = project.individual_gloss_project.project.id
         else:
             individual_gloss_project_id = None
+        
+        if hasattr(project, 'pib_glossary') and project.pib_glossary.first():
+            ministry_department = str(project.pib_glossary.first().ministry_department.uid)
+        else:
+            ministry_department = None
 
         glossary_selected = True if project.project.filter(glossary__project__project_type_id = 3).exists() else False 
         glossary = GlossarySerializer(gloss).data if gloss else None
@@ -449,7 +454,8 @@ class Files_Jobs_List(APIView):
                         "contents":contents.data, "steps":steps.data, "project_name": project.project_name, "team":project.get_team,"get_mt_by_page":project.get_mt_by_page,\
                          "team_edit":team_edit,"project_type_id":project.project_type.id,"mt_engine_id":project.mt_engine_id,'pre_translate':project.pre_translate,\
                          "project_deadline":project.project_deadline, "mt_enable": project.mt_enable, "revision_step_edit":project.PR_step_edit, \
-                            "glossary_selected":glossary_selected, "id":project.id, "isAdaptive":isAdaptive, "individual_gloss_project_id": individual_gloss_project_id}, status=200)
+                            "glossary_selected":glossary_selected, "id":project.id, "isAdaptive":isAdaptive, "individual_gloss_project_id": individual_gloss_project_id,
+                            'ministry_department': ministry_department}, status=200)
 
 
 
@@ -700,7 +706,6 @@ class QuickProjectSetupView(viewsets.ModelViewSet):
         #if project_type is glossary, then it will return glossarysetupserializer
         project_type = json.loads(self.request.POST.get('project_type','1'))
         if project_type == 3 or project_type == 10:
-        # if project_type == 3:
             return GlossarySetupSerializer
         return ProjectQuickSetupSerializer
 
@@ -2442,17 +2447,18 @@ def transcribe_short_file(speech_file,source_code,obj,length,user,hertz):
     else:
         ai_user = user
         news_transcribe = True
-    client = speech.SpeechClient()
+    if not user.is_pib:
+        client = speech.SpeechClient()
 
-    with io.open(speech_file, "rb") as audio_file:
-        content = audio_file.read()
+        with io.open(speech_file, "rb") as audio_file:
+            content = audio_file.read()
 
-    audio = speech.RecognitionAudio(content=content)
+        audio = speech.RecognitionAudio(content=content)
 
-    sample_hertz = hertz if hertz >= 48000 else 8000
+        sample_hertz = hertz if hertz >= 48000 else 8000
 
-    config = speech.RecognitionConfig(encoding=speech.RecognitionConfig.AudioEncoding.MP3,sample_rate_hertz=sample_hertz,language_code=source_code, enable_automatic_punctuation=True,)
-    try:
+        config = speech.RecognitionConfig(encoding=speech.RecognitionConfig.AudioEncoding.MP3,sample_rate_hertz=sample_hertz,language_code=source_code, enable_automatic_punctuation=True,)
+        
         response = client.recognize(config=config, audio=audio)
         transcript=''
         for result in response.results:
@@ -2461,16 +2467,19 @@ def transcribe_short_file(speech_file,source_code,obj,length,user,hertz):
         file_length = int(response.total_billed_time.seconds)
         
         record_api_usage.apply_async(("GCP","Transcription",ai_user.uid,ai_user.email,file_length), queue='low-priority')
+    else:
+        transcript = gemini_mp3(speech_file=speech_file)
+        audio = AudioSegment.from_file(speech_file)
+        file_length = int(audio.duration_seconds) 
 
-        if news_transcribe:
-            return {"transcripted_text":transcript,"audio_file_length":file_length}
-        ser = TaskTranscriptDetailSerializer(data={"transcripted_text":transcript,"task":obj.id,"audio_file_length":file_length,"user":user.id})
-        if ser.is_valid():
-            ser.save()
-            return (ser.data)
-        return (ser.errors)
-    except:
-        return ({'msg':'Something  went wrong in Google Cloud Api'})
+    if news_transcribe:
+        return {"transcripted_text":transcript,"audio_file_length":file_length}
+    ser = TaskTranscriptDetailSerializer(data={"transcripted_text":transcript,"task":obj.id,"audio_file_length":file_length,"user":user.id})
+    if ser.is_valid():
+        ser.save()
+        return (ser.data)
+    return (ser.errors)
+ 
 
 
 
@@ -2674,13 +2683,35 @@ def google_long_text_file_process(file,obj,language,gender,voice_name):
 
 
 def long_text_source_process(consumable_credits,user,file_path,task,language,voice_gender,voice_name):
+    from ai_workspace.llm_client import gemini_text_to_speech
+ 
+    
+    if user.is_pib:
+        source_language = task.job.source_language.language
+        print("PIB user",file_path,task,source_language,voice_gender,voice_name)
+        wav_bytes = gemini_text_to_speech(text_path=file_path,language=source_language,voice_gender=voice_gender)
+        final_name,ext =  os.path.splitext(file_path)
+         
 
-    res1,f2 = google_long_text_source_file_process(file_path,task,language,voice_gender,voice_name)
+        wav_io = io.BytesIO(wav_bytes)
+        audio = AudioSegment.from_file(wav_io, format="wav")
+
+        mp3_io = io.BytesIO()
+        audio.export(mp3_io, format="mp3", bitrate="192k")
+        mp3_io.seek(0)
+
+        filename = f"{os.path.splitext(os.path.basename(file_path))[0]}_{source_language}.mp3"
+
+        res1 = ContentFile(mp3_io.read(), name=filename)
+
+    else:
+        res1,f2 = google_long_text_source_file_process(file_path,task,language,voice_gender,voice_name)
+        f2.close()
     ser = TaskTranscriptDetailSerializer(data={"source_audio_file":res1,"task":task.id,"user":user.id})
     if ser.is_valid():
         ser.save()
     
-    f2.close()
+    
 
 
 def google_long_text_source_file_process(file,obj,language,gender,voice_name):
@@ -2798,11 +2829,12 @@ def text_to_speech_task(obj,language,gender,user,voice_name):
     account_debit_user = project.team.owner if project.team else project.ai_user
     consumable_credits = get_consumable_credits_for_text_to_speech(len(data))
     initial_credit = account_debit_user.credit_balance.get("total_left")
+    #@print(initial_credit)
     if initial_credit > consumable_credits:
         record_api_usage.apply_async(("GCP","Text to Speech",ai_user.uid,ai_user.email,consumable_credits), queue='low-priority')
         
         #checking for data len and decide either it is a text_to_speech_long or text_to_speech_short
-        if len(data.encode("utf8"))>4500:
+        if len(data.encode("utf8"))>4500 or ai_user.is_pib:
 
             # if length exceeds 4500(google's limit is 5000) then initiate text_to_speech_long celery task and returns celery status
             ins = MTonlytaskCeleryStatus.objects.filter(Q(task_id=obj.id) & Q(task_name='text_to_speech_long_celery')).last()
@@ -5008,6 +5040,7 @@ class PIBStoriesViewSet(viewsets.ModelViewSet):
             if instance_pib_details.pib_story.story_creation_type == PibStoryCreationType.FILE_UPLOAD and pr.pre_translate:
                 # need to add document get DocumentViewByTask api end point here.
                 DocumentViewByTask.create_document_for_task_if_not_exists(task)
+                print("Starting PIB MT Translation for task id:", task.id)
                 do_translate = pib_mt_raw_update.apply_async((str(task.id),))
                 instance_pib_details.celery_task_id = do_translate.id
                 instance_pib_details.save()

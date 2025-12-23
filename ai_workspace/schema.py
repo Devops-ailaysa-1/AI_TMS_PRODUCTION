@@ -12,6 +12,17 @@ pib_trans_result_schema = genai.types.Schema(
             },
         )
 
+#response_mime_type="application/json",
+replaced_sentence_schema=genai.types.Schema(
+            type = genai.types.Type.OBJECT,
+            required = ["replaced_sentence"],
+            properties = {
+                "replaced_sentence": genai.types.Schema(
+                    type = genai.types.Type.STRING,
+                ),
+            },
+        )
+    
 
 
 

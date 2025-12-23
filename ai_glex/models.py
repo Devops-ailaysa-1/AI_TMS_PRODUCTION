@@ -13,8 +13,10 @@ from django.core.validators import FileExtensionValidator
 from django.db.models.signals import post_save, pre_save, post_delete, pre_delete
 from ai_glex.signals import update_words_from_template,delete_words_from_term_model,update_proj_settings
 from ai_workspace.signals import invalidate_cache_on_save,invalidate_cache_on_delete
+from ai_workspace.models import MinistryName
 # Create your models here.
 ##########  GLOSSARY GENERAL DETAILS #############################
+import uuid
 
 class Glossary(models.Model):
 
@@ -50,6 +52,10 @@ class Glossary(models.Model):
     def owner_pk(self):
         return self.project.owner_pk
 
+class PibDepartmentsGlossary(models.Model):
+    uid = models.UUIDField(default = uuid.uuid4, unique=True)
+    ministry_department = models.ForeignKey(MinistryName, null=True, blank=True, to_field='uid', on_delete=models.CASCADE)
+    project = models.ForeignKey(Project, on_delete=models.CASCADE, null=True, blank=True, related_name='pib_glossary')
 
 def get_file_upload_path(instance, filename):
     file_path = os.path.join(instance.project.ai_user.uid,instance.project.ai_project_id,instance.usage_type.type_path)
@@ -105,6 +111,7 @@ class TermsModel(models.Model):
     glossary        = models.ForeignKey(Glossary, null=True, on_delete=models.CASCADE,related_name='term')
     file            = models.ForeignKey(GlossaryFiles, null=True, on_delete=models.CASCADE,related_name='term_file')
     job             = models.ForeignKey(Job, null=True, on_delete=models.CASCADE,related_name='term_job')
+    term_ministry_department = models.ForeignKey(MinistryName, null=True, blank=True, to_field='uid', related_name="term_model_minis_depart",on_delete=models.CASCADE)
     
     #tl_term_mt      = models.CharField(max_length=200, null=True, blank=True)
     # user            = models.ForeignKey(User, null=True, on_delete=models.CASCADE)

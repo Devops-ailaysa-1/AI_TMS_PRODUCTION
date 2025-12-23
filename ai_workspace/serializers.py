@@ -431,7 +431,7 @@ class ProjectQuickSetupSerializer(serializers.ModelSerializer):
 					"project_deadline","pre_translate","copy_paste_enable","workflow_id","team_exist","mt_engine_id",\
 					"project_type_id","voice_proj_detail","steps","contents",'file_create_type',"subjects","created_at",\
 					"mt_enable","from_text",'get_assignable_tasks_exists','designer_project_detail','get_mt_by_page',\
-					'file_translate','adaptive_file_translate', 'isAdaptiveTranslation', 'default_gloss_project_id', 'glossary_proj_id',"glossary_job_update", "adaptive_simple", "individual_gloss_project_id", "story_creation_type")
+					'file_translate','adaptive_file_translate', 'isAdaptiveTranslation', 'default_gloss_project_id', 'glossary_proj_id',"glossary_job_update", "adaptive_simple", "individual_gloss_project_id", "story_creation_type", "is_pib_glossary")
 
 	def get_individual_gloss_project_id(self, obj):
 		if hasattr(obj, 'individual_gloss_project') and obj.individual_gloss_project:
@@ -467,6 +467,7 @@ class ProjectQuickSetupSerializer(serializers.ModelSerializer):
 
 		data["project_type_id"] = data.get("project_type",[1])[0]
 		data["project_name"] = data.get("project_name", [None])[0]
+		data["is_pib_glossary"] = data.get("is_pib_glossary", ['false'])[0]
 		data["default_gloss_project_id"] = data.get("default_gloss_project_id", [None])[0]
 		data["project_deadline"] = data.get("project_deadline",[None])[0]
 		data['mt_engine_id'] = data.get('mt_engine',[1])[0]
