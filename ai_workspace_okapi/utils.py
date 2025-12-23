@@ -432,7 +432,7 @@ def get_translation(mt_engine_id, source_string, source_lang_code,   target_lang
             #stage_1_prompt = stage_1_prompt_obj[0] if stage_1_prompt_obj.exists() else None
             get_language = LanguagesLocale.objects.get(locale_code=target_lang_code).language.language
             print(get_language, "this is get_language")
-            if PIBSystemLanguagePrompts.objects.filter(language_name=get_language).exits() and source_lang_code in ['en', 'hi']:
+            if PIBSystemLanguagePrompts.objects.filter(language_name=get_language).exists() and source_lang_code in ['en', 'hi']:
                 record_api_usage.apply_async(("Ailaysa","Machine Translation",uid,email,len(source_string)), queue='low-priority')
                 #translate = standard_project_create_and_update_pib_news_details(user,task,source_string, source_lang_code, target_lang_code, stage_1_prompt)
                 translate = standard_project_create_and_update_pib_news_details_2(source_string = source_string,task=task)
