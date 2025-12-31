@@ -223,116 +223,150 @@ else:
 #### Logging
 
 LOGGING = {
-    'version' : 1,
-    'disable_existing_loggers' : False,
-
-    'formatters' : {
-        'dev_formatter' : {
-            'format' : '{levelname} {asctime} {pathname} {message}',
-            'style' : '{',
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {
+        "json": {
+            "format": '{"timestamp":"%(asctime)s","level":"%(levelname)s","logger":"%(name)s","message":"%(message)s"}'
         },
-        # 'newrelic_formatter': {
-        #    '()': NewRelicContextFormatter,
-        # },
-
-        # 'fluent_fmt':{
-        # '()': 'fluent.handler.FluentRecordFormatter',
-        # 'format':{
-        #   'level': '%(levelname)s',
-        #   'hostname': '%(hostname)s',
-        #   'where': '%(module)s.%(funcName)s',
-        # }}
     },
-
-    'loggers' : {
-        # 'django' : {
-        #     'handlers' : ['file',],
-        #     'level' : os.environ.get("LOGGING_LEVEL"), # to be received from .env file
-        #     'propogate' : True,
-        # },
-
-        'django' : {
-            'handlers' : ['file_prod'],
-            'level' : os.environ.get("LOGGING_LEVEL_PROD"), # to be received from .env file
-            'propogate' : True,
+    "handlers": {
+        "console": {
+            "class": "logging.StreamHandler",
+            "formatter": "json",
         },
-        # 'app.debug': {
-        #     'handlers': ['fluentdebug'],
-        #     'level': 'DEBUG',
-        #     'propagate': True,
-        # },
-        # 'app.info': {
-        #     'handlers': ['fluentinfo'],
-        #     'level': 'INFO',
-        #     'propagate': True,
-        # },
-        #'': {
-        #    'handlers': ['console' ],
-        #    'level': 'INFO',
-        #    'propagate': False,
-        #},
-        # 'django.request': {
-        #     'handlers': ['fluentdebug'],
-        #     'level': 'DEBUG',
-        #     'propagate': True,
-        # },
     },
-
-    'handlers' : {
-        #'console':{
-        #    'class' : 'logging.StreamHandler',
-        #    'level': 'INFO',
-        #    'formatter': 'dev_formatter',
-        #    'stream': 'ext://sys.stdout',
-        #},
-        'file' : {
-            'level' : os.environ.get("LOGGING_LEVEL"), # to be received from .env file
-            'class' : 'logging.FileHandler',
-            'filename' : '{}.log'.format(os.environ.get("LOG_FILE_NAME")),  #filename to be received from .env
-            'formatter' : 'dev_formatter',
-        },
-
-       'file_prod' : {
-            'level' : os.environ.get("LOGGING_LEVEL_PROD"), # to be received from .env file
-            'class' : 'logging.FileHandler',
-            'filename' : '{}.log'.format(os.environ.get("LOG_FILE_NAME_PROD")),  #filename to be received from .env
-            'formatter' : 'dev_formatter',
-        },
-    #    'newrelic': {
-    #        'level': os.environ.get("LOGGING_LEVEL_NEW_RELIC"),
-    #        'class': 'logging.StreamHandler',
-    #        'formatter' : 'newrelic_formatter',
-    #     }, 
-    #     'fluentinfo':{
-    #         'level':'INFO',
-    #         'class':'fluent.handler.FluentHandler',
-    #         'formatter': 'fluent_fmt',
-    #         'tag':'django.info',
-    #         'host':'fluentd',
-    #         'port':24224,
-    #         # 'timeout':3.0,
-    #         # 'verbose': False
-    #         },
-    #    'fluentdebug':{
-    #         'level':'DEBUG',
-    #         'class':'fluent.handler.FluentHandler',
-    #         'formatter': 'fluent_fmt',
-    #         'tag':'django.debug',
-    #         'host':'fluentd',
-    #         'port':24224,
-    #         # 'timeout':3.0,
-    #         # 'verbose': True
-    #     },
-
-        # 'mail_admins' : {
-        #     'level' : 'ERROR',
-        #     'class': 'django.utils.log.AdminEmailHandler',
-        #     'formatter' : 'dev_formatter',
-        # }
+    "root": {
+        "handlers": ["console"],
+        "level": "INFO",
     },
-
-
+    "loggers": {
+        "django": {
+            "handlers": ["console"],
+            "level": "INFO",
+            "propagate": False,
+        },
+        "django.request": {
+            "handlers": ["console"],
+            "level": "ERROR",
+            "propagate": False,
+        },
+    },
 }
+
+
+
+# LOGGING = {
+#     'version' : 1,
+#     'disable_existing_loggers' : False,
+
+#     'formatters' : {
+#         'dev_formatter' : {
+#             'format' : '{levelname} {asctime} {pathname} {message}',
+#             'style' : '{',
+#         },
+#         # 'newrelic_formatter': {
+#         #    '()': NewRelicContextFormatter,
+#         # },
+
+#         # 'fluent_fmt':{
+#         # '()': 'fluent.handler.FluentRecordFormatter',
+#         # 'format':{
+#         #   'level': '%(levelname)s',
+#         #   'hostname': '%(hostname)s',
+#         #   'where': '%(module)s.%(funcName)s',
+#         # }}
+#     },
+
+#     'loggers' : {
+#         # 'django' : {
+#         #     'handlers' : ['file',],
+#         #     'level' : os.environ.get("LOGGING_LEVEL"), # to be received from .env file
+#         #     'propogate' : True,
+#         # },
+
+#         'django' : {
+#             'handlers' : ['file_prod'],
+#             'level' : os.environ.get("LOGGING_LEVEL_PROD"), # to be received from .env file
+#             'propogate' : True,
+#         },
+#         # 'app.debug': {
+#         #     'handlers': ['fluentdebug'],
+#         #     'level': 'DEBUG',
+#         #     'propagate': True,
+#         # },
+#         # 'app.info': {
+#         #     'handlers': ['fluentinfo'],
+#         #     'level': 'INFO',
+#         #     'propagate': True,
+#         # },
+#         #'': {
+#         #    'handlers': ['console' ],
+#         #    'level': 'INFO',
+#         #    'propagate': False,
+#         #},
+#         # 'django.request': {
+#         #     'handlers': ['fluentdebug'],
+#         #     'level': 'DEBUG',
+#         #     'propagate': True,
+#         # },
+#     },
+
+#     'handlers' : {
+#         #'console':{
+#         #    'class' : 'logging.StreamHandler',
+#         #    'level': 'INFO',
+#         #    'formatter': 'dev_formatter',
+#         #    'stream': 'ext://sys.stdout',
+#         #},
+#         'file' : {
+#             'level' : os.environ.get("LOGGING_LEVEL"), # to be received from .env file
+#             'class' : 'logging.FileHandler',
+#             'filename' : '{}.log'.format(os.environ.get("LOG_FILE_NAME")),  #filename to be received from .env
+#             'formatter' : 'dev_formatter',
+#         },
+
+#        'file_prod' : {
+#             'level' : os.environ.get("LOGGING_LEVEL_PROD"), # to be received from .env file
+#             'class' : 'logging.FileHandler',
+#             'filename' : '{}.log'.format(os.environ.get("LOG_FILE_NAME_PROD")),  #filename to be received from .env
+#             'formatter' : 'dev_formatter',
+#         },
+#     #    'newrelic': {
+#     #        'level': os.environ.get("LOGGING_LEVEL_NEW_RELIC"),
+#     #        'class': 'logging.StreamHandler',
+#     #        'formatter' : 'newrelic_formatter',
+#     #     }, 
+#     #     'fluentinfo':{
+#     #         'level':'INFO',
+#     #         'class':'fluent.handler.FluentHandler',
+#     #         'formatter': 'fluent_fmt',
+#     #         'tag':'django.info',
+#     #         'host':'fluentd',
+#     #         'port':24224,
+#     #         # 'timeout':3.0,
+#     #         # 'verbose': False
+#     #         },
+#     #    'fluentdebug':{
+#     #         'level':'DEBUG',
+#     #         'class':'fluent.handler.FluentHandler',
+#     #         'formatter': 'fluent_fmt',
+#     #         'tag':'django.debug',
+#     #         'host':'fluentd',
+#     #         'port':24224,
+#     #         # 'timeout':3.0,
+#     #         # 'verbose': True
+#     #     },
+
+#         # 'mail_admins' : {
+#         #     'level' : 'ERROR',
+#         #     'class': 'django.utils.log.AdminEmailHandler',
+#         #     'formatter' : 'dev_formatter',
+#         # }
+#     },
+
+
+# }
 
 
 sentry_sdk.init(
