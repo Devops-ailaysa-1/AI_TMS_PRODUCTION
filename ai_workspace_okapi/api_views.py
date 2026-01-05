@@ -572,8 +572,7 @@ class SegmentsView(views.APIView, PageNumberPagination):
         segments = document.segments_for_find_and_replace
         merge_segments = MergeSegment.objects.filter(text_unit__document=document_id)
         split_segments = SplitSegment.objects.filter(text_unit__document=document_id)
-        total_count = segments.filter(Q(target="") | Q(target=None)).count() + merge_segments.filter(Q(target="") | Q(target=None)).count() + split_segments.filter(Q(target="") | Q(target=None)).count()
-        print("Total count of empty segments:", total_count)
+        # total_count = segments.filter(Q(target="") | Q(target=None)).count() + merge_segments.filter(Q(target="") | Q(target=None)).count() + split_segments.filter(Q(target="") | Q(target=None)).count()
         final_segments = list(chain(segments, merge_segments, split_segments))
         sorted_final_segments = sorted(final_segments, key=lambda pu:pu.id if ((type(pu) is Segment) or (type(pu) is MergeSegment)) else pu.segment_id)
         page_len = self.paginate_queryset(range(1, len(final_segments) + 1), request)
@@ -588,6 +587,12 @@ class SegmentsView(views.APIView, PageNumberPagination):
         res = self.get_paginated_response(segments_ser.data)
         
         if task.proj_obj.pib_stories.all() and task.proj_obj.pib_stories.all().first().story_creation_type == PibStoryCreationType.FILE_UPLOAD:
+            segments = document.segments_for_find_and_replace
+            merge_segments = MergeSegment.objects.filter(text_unit__document=document_id)
+            split_segments = SplitSegment.objects.filter(text_unit__document=document_id)
+            total_count = segments.filter(Q(target="") | Q(target=None)).count() + merge_segments.filter(Q(target="") | Q(target=None)).count() + split_segments.filter(Q(target="") | Q(target=None)).count()
+            print("Total count of empty segments:", total_count)
+            
             if total_count == 0:
                 TaskPibDetails.objects.filter(task=task).update(status=PibTranslateStatusChoices.completed)
             else:
