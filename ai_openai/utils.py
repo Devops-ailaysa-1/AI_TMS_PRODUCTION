@@ -458,7 +458,7 @@ def replace_gloss_gemini(sentence,system_instruction):
             ],
         ),
     ]  
-    generate_content_config = types.GenerateContentConfig(thinking_config=types.ThinkingConfig(thinking_budget=100),
+    generate_content_config = types.GenerateContentConfig(thinking_config=types.ThinkingConfig(thinking_budget=50),
                                                           system_instruction = [ types.Part.from_text(text= system_instruction)],
                                                            response_mime_type="application/json",
                                                           response_schema=replaced_sentence_schema)

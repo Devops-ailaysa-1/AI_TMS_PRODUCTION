@@ -1766,19 +1766,72 @@ def get_glossary_for_task(project, task):
 
 from ai_workspace.llm_client import LLMClient
 from ai_workspace.models import Task, TaskPibDetails, TrackSegmentsBatchStatus,TrackSegmentsBatchStatus, TaskNewsPIBMT
-
-
 import re
+from typing import List
  
-def html_to_list(text):
-    clean = re.sub(r"<br\s*/?>", "<p></p>", text)
- 
-    parts = re.findall(r"<p>(.*?)</p>", clean)
-    if parts:
-    
-        return parts
+
+def html_to_list(text: str, preserve_paragraphs: bool = False) -> List:
+    """
+    Extract text from PIB-style HTML.
+
+    preserve_paragraphs = False  -> flat list (default)
+    preserve_paragraphs = True   -> paragraph-wise grouped list
+    """
+
+    # Extract <p>...</p> safely (multiline)
+    paragraphs = re.findall(
+        r"<p>(.*?)</p>", text, flags=re.DOTALL | re.IGNORECASE
+    )
+
+    if preserve_paragraphs:
+        # -------- Paragraph-preserving mode --------
+        output = []
+
+        for para in paragraphs:
+            lines = re.split(r"<br\s*/?>", para, flags=re.IGNORECASE)
+            cleaned = []
+
+            for line in lines:
+                line = re.sub(r"<.*?>", "", line).strip()
+                if line:
+                    cleaned.append(line)
+
+            if cleaned:
+                output.append(cleaned)
+        if not output:
+            return [text]
+        else:
+            return output
+
     else:
-        return [text]
+        # -------- Flat list mode --------
+        output = []
+
+        for para in paragraphs:
+            lines = re.split(r"<br\s*/?>", para, flags=re.IGNORECASE)
+
+            for line in lines:
+                line = re.sub(r"<.*?>", "", line).strip()
+                if line:
+                    output.append(line)
+        if not output:
+            return [text]
+        else:
+            return output
+
+        return output
+
+
+# def html_to_list(text):
+#     print("Input HTML:", text)
+#     clean = re.sub(r"<br\s*/?>", "<p></p>", text)
+ 
+#     parts = re.findall(r"<p>(.*?)</p>", clean)
+#     if parts:
+    
+#         return parts
+#     else:
+#         return [text]
 
  
 def text_to_html(text: str) -> str:
@@ -1815,7 +1868,13 @@ def task_create_and_update_pib_news_detail(task_details_id, json_data, update=Fa
         source_language = task.job.source_language.language
         target_language = task.job.target_language.language
 
-        language_prompt = PIBSystemLanguagePrompts.objects.get(language_name=target_language).system_prompt
+        try:
+            language_prompt = PIBSystemLanguagePrompts.objects.get(language_name=target_language).system_prompt
+        except:
+            language_prompt = PIBSystemLanguagePrompts.objects.get(language_name='Others').system_prompt
+            language_prompt = language_prompt.format(source_language=source_language, target_language=target_language)
+            print(language_prompt, "Others language prompt")
+
 
         #style_prompt = AdaptiveSystemPrompt.objects.get( task_name="translation_pib_style").prompt.format(target_language=target_language)
 
@@ -1912,6 +1971,7 @@ def task_create_and_update_pib_news_detail(task_details_id, json_data, update=Fa
 
             elif key != "sub_headlines":
                 paragraphs = html_to_list(value)
+                print("PARAGRAPHS LENGTH:",len(paragraphs))
                 target_json[key] = translate_paragraphs(paragraphs)
 
         # -------- Save Results --------
@@ -1925,6 +1985,7 @@ def task_create_and_update_pib_news_detail(task_details_id, json_data, update=Fa
 
     except Exception as e:
         task_pib.status = PibTranslateStatusChoices.failed
+        task_pib.error_status_str = str(e)
         task_pib.save()
         logger.exception("Error in PIB translation task",str(e))
 
@@ -2095,7 +2156,7 @@ from django.db.models import Q
 
 
 @task(queue="high-priority")
-def pib_mt_raw_update(task_id, segments):
+def pib_page_by_page_mt_raw_update(task_id, segments):
 
     from ai_workspace.models import Task, TaskAssign
     from ai_workspace_okapi.models import (
@@ -2279,170 +2340,170 @@ def pib_mt_raw_update(task_id, segments):
 
 
 
-# @task(queue='high-priority')
-# def pib_mt_raw_update(task_id):
+@task(queue='high-priority')
+def pib_mt_raw_update(task_id):
 
-#     '''
-#     This task is mainly used for get_mt (mt-only download) for the source files.
-#     This is called for page-wise translation.
-#     '''
+    '''
+    This task is mainly used for get_mt (mt-only download) for the source files.
+    This is called for page-wise translation.
+    '''
 
-#     from ai_workspace.models import Task
-#     from ai_workspace_okapi.models import Segment,TranslationStatus,MT_RawTranslation,MtRawSplitSegment
-#     from ai_workspace_okapi.api_views import MT_RawAndTM_View,get_tags
-#     from ai_workspace_okapi.models import MergeSegment,SplitSegment
-#     from itertools import chain
+    from ai_workspace.models import Task
+    from ai_workspace_okapi.models import Segment,TranslationStatus,MT_RawTranslation,MtRawSplitSegment
+    from ai_workspace_okapi.api_views import MT_RawAndTM_View,get_tags
+    from ai_workspace_okapi.models import MergeSegment,SplitSegment
+    from itertools import chain
     
-#     try:
-#         task = Task.objects.get(id=task_id)
-#         MTonlytaskCeleryStatus.objects.create(task_id=task_id, task_name='mt_raw_update', status=1,celery_task_id=mt_raw_update.request.id)
-#         user = task.job.project.ai_user
-#         mt_engine = task.job.project.mt_engine_id
-#         isAdaptiveTranslation = task.job.project.isAdaptiveTranslation
+    try:
+        task = Task.objects.get(id=task_id)
+        MTonlytaskCeleryStatus.objects.create(task_id=task_id, task_name='mt_raw_update', status=1,celery_task_id=mt_raw_update.request.id)
+        user = task.job.project.ai_user
+        mt_engine = task.job.project.mt_engine_id
+        isAdaptiveTranslation = task.job.project.isAdaptiveTranslation
         
-#         segments = task.document.segments_for_find_and_replace.filter(Q(target="") | Q(target=None))
-#         merge_segments = MergeSegment.objects.filter(text_unit__document=task.document).filter(Q(target="") | Q(target=None))
-#         split_segments = SplitSegment.objects.filter(text_unit__document=task.document).filter(Q(target="")|Q(target=None))
-#         final_segments = list(chain(segments, merge_segments, split_segments))
+        segments = task.document.segments_for_find_and_replace.filter(Q(target="") | Q(target=None))
+        merge_segments = MergeSegment.objects.filter(text_unit__document=task.document).filter(Q(target="") | Q(target=None))
+        split_segments = SplitSegment.objects.filter(text_unit__document=task.document).filter(Q(target="")|Q(target=None))
+        final_segments = list(chain(segments, merge_segments, split_segments))
         
-#         segment_status_id = TranslationStatus.objects.get(status_id=103).id
+        segment_status_id = TranslationStatus.objects.get(status_id=103).id
 
-#         update_list, update_list_for_merged, update_list_for_split = [],[],[]
-#         mt_segments, mt_split_segments = [],[]
+        update_list, update_list_for_merged, update_list_for_split = [],[],[]
+        mt_segments, mt_split_segments = [],[]
         
-#         count = 1
-#         pib_pretranslate_split_count = int(os.getenv("PIB_PRETRASLATE_SPLIT_COUNT"))
-#         print("PIB_PRETRASLATE_SPLIT_COUNT ===> ", pib_pretranslate_split_count)
+        count = 1
+        pib_pretranslate_split_count = int(os.getenv("PIB_PRETRASLATE_SPLIT_COUNT"))
+        print("PIB_PRETRASLATE_SPLIT_COUNT ===> ", pib_pretranslate_split_count)
         
-#         segment_sub_list = [
-#             final_segments[i:i + pib_pretranslate_split_count]
-#             for i in range(0, len(final_segments), pib_pretranslate_split_count)
-#         ]
+        segment_sub_list = [
+            final_segments[i:i + pib_pretranslate_split_count]
+            for i in range(0, len(final_segments), pib_pretranslate_split_count)
+        ]
 
-#         for seg_sub_list in segment_sub_list:
+        for seg_sub_list in segment_sub_list:
             
-#             for seg in seg_sub_list:###############Need to revise####################
-#                 print("current count ==> ", count, "current segment =>> ", seg)
+            for seg in seg_sub_list:###############Need to revise####################
+                print("current count ==> ", count, "current segment =>> ", seg)
                 
-#                 if count == pib_pretranslate_split_count:
-#                     break
+                if count == pib_pretranslate_split_count:
+                    break
                 
-#                 try:
-#                     if (type(seg) is Segment):# or (type(seg) is MergeSegment):
-#                         mt_raw = seg.seg_mt_raw
-#                     elif (type(seg) is MergeSegment):
-#                         mt_raw = seg.segments.first().seg_mt_raw
-#                     else:
-#                         if seg.mt_raw_split_segment.exists() == False:
-#                             mt_raw = None
-#                         else:
-#                             mt_raw = seg.mt_raw_split_segment.first().mt_raw
-#                 except:
-#                     mt_raw = None
+                try:
+                    if (type(seg) is Segment):# or (type(seg) is MergeSegment):
+                        mt_raw = seg.seg_mt_raw
+                    elif (type(seg) is MergeSegment):
+                        mt_raw = seg.segments.first().seg_mt_raw
+                    else:
+                        if seg.mt_raw_split_segment.exists() == False:
+                            mt_raw = None
+                        else:
+                            mt_raw = seg.mt_raw_split_segment.first().mt_raw
+                except:
+                    mt_raw = None
             
-#                 if mt_raw == None:
-#                     if seg.target == '' or seg.target == None:
-#                         initial_credit = user.credit_balance.get("total_left")
-#                         consumable_credits = pib_get_consumable_credits(doc=task.document, segment_id=seg.id, split_segment_intances=split_segments, seg=seg)
-#                         if initial_credit > consumable_credits:
-#                             try:
+                if mt_raw == None:
+                    if seg.target == '' or seg.target == None:
+                        initial_credit = user.credit_balance.get("total_left")
+                        consumable_credits = pib_get_consumable_credits(doc=task.document, segment_id=seg.id, split_segment_intances=split_segments, seg=seg)
+                        if initial_credit > consumable_credits:
+                            try:
                                 
-#                                 if isAdaptiveTranslation:
-#                                     # Adapting glossary
-#                                     raw_mt = get_translation(mt_engine, seg.source, task.document.source_language_code, task.document.target_language_code, \
-#                                                             user_id=task.owner_pk, cc=consumable_credits, task=task)
-#                                     mt = replace_with_gloss(seg.source,raw_mt,task)
-#                                 else:
-#                                     # Without adapting glossary
-#                                     mt = get_translation(mt_engine, seg.source, task.document.source_language_code, task.document.target_language_code,user_id=task.owner_pk,cc=consumable_credits, task=task)
-#                                     raw_mt = mt
+                                if isAdaptiveTranslation:
+                                    # Adapting glossary
+                                    raw_mt = get_translation(mt_engine, seg.source, task.document.source_language_code, task.document.target_language_code, \
+                                                            user_id=task.owner_pk, cc=consumable_credits, task=task)
+                                    mt = replace_with_gloss(seg.source,raw_mt,task)
+                                else:
+                                    # Without adapting glossary
+                                    mt = get_translation(mt_engine, seg.source, task.document.source_language_code, task.document.target_language_code,user_id=task.owner_pk,cc=consumable_credits, task=task)
+                                    raw_mt = mt
 
-#                                 tags = get_tags(seg)
+                                tags = get_tags(seg)
 
-#                                 if tags:
-#                                     seg.target = mt + tags
-#                                     seg.temp_target = mt + tags
-#                                 else:
-#                                     seg.target = mt
-#                                     seg.temp_target = mt
-#                                 seg.status_id = segment_status_id
-#                                 if type(seg) is SplitSegment:
-#                                     mt_split_segments.append({'seg':seg,'mt':mt, "mt_only":raw_mt})
+                                if tags:
+                                    seg.target = mt + tags
+                                    seg.temp_target = mt + tags
+                                else:
+                                    seg.target = mt
+                                    seg.temp_target = mt
+                                seg.status_id = segment_status_id
+                                if type(seg) is SplitSegment:
+                                    mt_split_segments.append({'seg':seg,'mt':mt, "mt_only":raw_mt})
                                 
-#                                 # Previous else block    
-#                                 # else:mt_segments.append({'seg':seg,'mt':mt})
-#                                 else:mt_segments.append({'seg':seg,'mt':mt, "mt_only":raw_mt})
-#                             except:
-#                                 seg.target = ''
-#                                 seg.temp_target = ''
-#                                 seg.status_id=None
-#                         else:
-#                             MTonlytaskCeleryStatus.objects.create(task_id = task_id,task_name='mt_raw_update',status=1,celery_task_id=mt_raw_update.request.id,\
-#                                                                 error_type="Insufficient Credits")
-#                             break
-#                         if type(seg) is Segment:
-#                             update_list.append(seg)
-#                         elif type(seg) is SplitSegment:
-#                             update_list_for_split.append(seg)
-#                         elif type(seg) is MergeSegment:
-#                             update_list_for_merged.append(seg)
-#                     else:
-#                         initial_credit = user.credit_balance.get("total_left")
-#                         consumable_credits = pib_get_consumable_credits(doc=task.document, segment_id=seg.id, split_segment_intances=split_segments, seg=seg)
-#                         if initial_credit > consumable_credits:
+                                # Previous else block    
+                                # else:mt_segments.append({'seg':seg,'mt':mt})
+                                else:mt_segments.append({'seg':seg,'mt':mt, "mt_only":raw_mt})
+                            except:
+                                seg.target = ''
+                                seg.temp_target = ''
+                                seg.status_id=None
+                        else:
+                            MTonlytaskCeleryStatus.objects.create(task_id = task_id,task_name='mt_raw_update',status=1,celery_task_id=mt_raw_update.request.id,\
+                                                                error_type="Insufficient Credits")
+                            break
+                        if type(seg) is Segment:
+                            update_list.append(seg)
+                        elif type(seg) is SplitSegment:
+                            update_list_for_split.append(seg)
+                        elif type(seg) is MergeSegment:
+                            update_list_for_merged.append(seg)
+                    else:
+                        initial_credit = user.credit_balance.get("total_left")
+                        consumable_credits = pib_get_consumable_credits(doc=task.document, segment_id=seg.id, split_segment_intances=split_segments, seg=seg)
+                        if initial_credit > consumable_credits:
                             
-#                             if isAdaptiveTranslation:
-#                                 # Adapting glossary
-#                                 raw_mt = get_translation(mt_engine, seg.source, task.document.source_language_code, task.document.target_language_code, \
-#                                                         user_id=task.owner_pk, cc=consumable_credits, task=task)
-#                                 mt = replace_with_gloss(seg.source,raw_mt,task)
-#                             else:
-#                                 # Without adapting glossary
-#                                 mt = get_translation(mt_engine, seg.source, task.document.source_language_code, task.document.target_language_code,user_id=task.owner_pk,cc=consumable_credits, task=task)
-#                                 raw_mt = mt
+                            if isAdaptiveTranslation:
+                                # Adapting glossary
+                                raw_mt = get_translation(mt_engine, seg.source, task.document.source_language_code, task.document.target_language_code, \
+                                                        user_id=task.owner_pk, cc=consumable_credits, task=task)
+                                mt = replace_with_gloss(seg.source,raw_mt,task)
+                            else:
+                                # Without adapting glossary
+                                mt = get_translation(mt_engine, seg.source, task.document.source_language_code, task.document.target_language_code,user_id=task.owner_pk,cc=consumable_credits, task=task)
+                                raw_mt = mt
 
-#                             if type(seg) is SplitSegment:
-#                                 mt_split_segments.append({'seg':seg,'mt':mt, "mt_only":raw_mt})
-#                             else:mt_segments.append({'seg':seg,'mt':mt, "mt_only":raw_mt})
-#                         else:
-#                             logger.info("Insufficient credits")
+                            if type(seg) is SplitSegment:
+                                mt_split_segments.append({'seg':seg,'mt':mt, "mt_only":raw_mt})
+                            else:mt_segments.append({'seg':seg,'mt':mt, "mt_only":raw_mt})
+                        else:
+                            logger.info("Insufficient credits")
                 
-#                 count += 1
+                count += 1
                 
                         
             
-#             Segment.objects.bulk_update(update_list,['target','temp_target','status_id'])
-#             MergeSegment.objects.bulk_update(update_list_for_merged,['target','temp_target','status_id'])
-#             SplitSegment.objects.bulk_update(update_list_for_split,['target','temp_target','status_id'])
+            Segment.objects.bulk_update(update_list,['target','temp_target','status_id'])
+            MergeSegment.objects.bulk_update(update_list_for_merged,['target','temp_target','status_id'])
+            SplitSegment.objects.bulk_update(update_list_for_split,['target','temp_target','status_id'])
             
             
-#             instances = [
-#                     MT_RawTranslation(
-#                         mt_raw= re.sub(r'<[^>]+>', "", i['mt']),
-#                         mt_only = re.sub(r'<[^>]+>', "", i['mt_only']),
-#                         mt_engine_id = mt_engine,
-#                         task_mt_engine_id = mt_engine,
-#                         segment_id= i['seg'].id,
-#                     )
-#                     for i in mt_segments
-#                 ]
+            instances = [
+                    MT_RawTranslation(
+                        mt_raw= re.sub(r'<[^>]+>', "", i['mt']),
+                        mt_only = re.sub(r'<[^>]+>', "", i['mt_only']),
+                        mt_engine_id = mt_engine,
+                        task_mt_engine_id = mt_engine,
+                        segment_id= i['seg'].id,
+                    )
+                    for i in mt_segments
+                ]
 
-#             tt = MT_RawTranslation.objects.bulk_create(instances, ignore_conflicts=True)
+            tt = MT_RawTranslation.objects.bulk_create(instances, ignore_conflicts=True)
 
-#             instances_1 = [
-#                     MtRawSplitSegment(
-#                         mt_raw= re.sub(r'<[^>]+>', "", i['mt']),
-#                         mt_only = re.sub(r'<[^>]+>', "", i['mt_only']),
-#                         split_segment_id= i['seg'].id,
-#                     )
-#                     for i in mt_split_segments
-#                 ]
-#             tr = MtRawSplitSegment.objects.bulk_create(instances_1, ignore_conflicts=True)
+            instances_1 = [
+                    MtRawSplitSegment(
+                        mt_raw= re.sub(r'<[^>]+>', "", i['mt']),
+                        mt_only = re.sub(r'<[^>]+>', "", i['mt_only']),
+                        split_segment_id= i['seg'].id,
+                    )
+                    for i in mt_split_segments
+                ]
+            tr = MtRawSplitSegment.objects.bulk_create(instances_1, ignore_conflicts=True)
 
-#             logger.info("mt_raw_update")
+            logger.info("mt_raw_update")
     
-#     except Exception as e:
-#         instance_pib_details = TaskPibDetails.objects.get(task=task_id)
-#         instance_pib_details.status = PibTranslateStatusChoices.failed
-#         instance_pib_details.save()
+    except Exception as e:
+        instance_pib_details = TaskPibDetails.objects.get(task=task_id)
+        instance_pib_details.status = PibTranslateStatusChoices.failed
+        instance_pib_details.save()
 
