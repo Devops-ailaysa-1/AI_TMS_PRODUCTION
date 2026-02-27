@@ -52,6 +52,7 @@ RUN poetry config installer.max-workers 10
 # Install dependencies:
 RUN poetry install -vv
 RUN python -c "import nltk; nltk.download('punkt') ; nltk.download('stopwords') ; nltk.download('wordnet')"
+RUN pip install --upgrade pip wheel setuptools==70.0.0
 # RUN pip install pip-system-certs
 # RUN python -m spacy download en_core_web_sm
 COPY . .
