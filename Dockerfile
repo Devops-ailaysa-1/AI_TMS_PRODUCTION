@@ -65,3 +65,4 @@ COPY . .
 EXPOSE 8000
 
 # ENTRYPOINT ["/ai_tms_web.entrypoint.sh"]
+# ENTRYPOINT ["/ai_tms_web.entrypoint.sh"]

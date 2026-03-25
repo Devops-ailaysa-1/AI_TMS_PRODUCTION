@@ -77,6 +77,10 @@ quickemailverification = "^1.0.3"
 extcolors = "^1.0.0"
 tiktoken = "0.4.0"
 channels-redis = "^4.1.0"
+<<<<<<< HEAD
+=======
+#symspellpy = "^6.7.7"
+>>>>>>> 563c0931 (fix: update poetry lock and dockerfile)
 pygame = "^2.5.1"
 littlecms = "^0.1b3"
 pillow-avif-plugin = "^1.3.1"
