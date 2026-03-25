@@ -135,3 +135,4 @@ nupedia_small(en-ta).tmx
 price
 .env.local
 /Translation_Results
+.env.testing
